@@ -35,6 +35,7 @@
       <el-table :data="filteredItems" stripe style="margin-top: 20px;">
         <el-table-column prop="name" label="事项" min-width="180" />
         <el-table-column prop="category_name" label="分类" width="140" />
+        <el-table-column prop="tagDisplay" label="标签" min-width="180" />
         <el-table-column prop="description" label="描述" min-width="240" />
         <el-table-column prop="statusLabel" label="状态" width="120" />
         <el-table-column prop="privacy" label="隐私" width="120" />
@@ -71,7 +72,32 @@
           <el-input v-model="itemForm.name" maxlength="100" show-word-limit />
         </el-form-item>
         <el-form-item label="分类">
-          <el-input v-model="itemForm.category_name" maxlength="50" />
+          <el-select v-model="itemForm.category_id" clearable placeholder="请选择分类" style="width: 100%;">
+            <el-option
+              v-for="category in categories"
+              :key="category.id"
+              :label="category.name"
+              :value="category.id"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="标签">
+          <el-select
+            v-model="itemForm.tag_ids"
+            multiple
+            clearable
+            collapse-tags
+            collapse-tags-tooltip
+            placeholder="请选择标签"
+            style="width: 100%;"
+          >
+            <el-option
+              v-for="tag in tags"
+              :key="tag.id"
+              :label="tag.name"
+              :value="tag.id"
+            />
+          </el-select>
         </el-form-item>
         <el-form-item label="颜色">
           <el-color-picker v-model="itemForm.color" />
@@ -165,6 +191,7 @@
 <script setup lang="ts">
 import { ElMessage } from 'element-plus';
 import { computed, onMounted, reactive, ref } from 'vue';
+import { fetchCategories, type CategoryItem } from '../api/categories';
 import { createCheckin, deleteCheckin, fetchCheckins, type CheckinItem } from '../api/checkins';
 import {
   activateItem,
@@ -174,6 +201,7 @@ import {
   type ItemSummary,
   updateItem,
 } from '../api/items';
+import { fetchTags, type TagItem } from '../api/tags';
 import { useAppStore } from '../stores/app';
 
 type DialogMode = 'create' | 'edit';
@@ -186,6 +214,8 @@ const filters = reactive({
 });
 
 const items = ref<ItemSummary[]>([]);
+const categories = ref<CategoryItem[]>([]);
+const tags = ref<TagItem[]>([]);
 const historyItems = ref<CheckinItem[]>([]);
 const dialogVisible = ref(false);
 const dialogMode = ref<DialogMode>('create');
@@ -202,7 +232,8 @@ const editingItem = ref<ItemSummary | null>(null);
 const itemForm = reactive({
   name: '',
   description: '',
-  category_name: '',
+  category_id: undefined as number | undefined,
+  tag_ids: [] as number[],
   color: '#48c9ff',
   is_private: false,
 });
@@ -227,6 +258,7 @@ const filteredItems = computed(() =>
       ...item,
       privacy: item.is_private ? '私密' : '公开',
       statusLabel: item.status === 'archived' ? '已归档' : '活跃',
+      tagDisplay: item.tag_names.length ? item.tag_names.join('、') : '-',
       created_at: new Date(item.created_at).toLocaleString('zh-CN'),
     })),
 );
@@ -244,7 +276,8 @@ const historyItemsDisplay = computed(() =>
 function resetItemForm() {
   itemForm.name = '';
   itemForm.description = '';
-  itemForm.category_name = '';
+  itemForm.category_id = undefined;
+  itemForm.tag_ids = [];
   itemForm.color = '#48c9ff';
   itemForm.is_private = false;
 }
@@ -256,6 +289,16 @@ async function loadItems() {
     items.value = response.items;
   } catch (error) {
     errorMessage.value = '事项加载失败，请先确认后端服务已经启动。';
+    console.error(error);
+  }
+}
+
+async function loadItemRelations() {
+  try {
+    const [categoryResponse, tagResponse] = await Promise.all([fetchCategories(), fetchTags()]);
+    categories.value = categoryResponse.items;
+    tags.value = tagResponse.items;
+  } catch (error) {
     console.error(error);
   }
 }
@@ -272,7 +315,8 @@ function openEditDialog(item: ItemSummary) {
   editingItem.value = item;
   itemForm.name = item.name;
   itemForm.description = item.description || '';
-  itemForm.category_name = item.category_name || '';
+  itemForm.category_id = item.category_id || undefined;
+  itemForm.tag_ids = [...item.tag_ids];
   itemForm.color = item.color;
   itemForm.is_private = item.is_private;
   dialogVisible.value = true;
@@ -289,7 +333,8 @@ async function handleSubmitItem() {
     const payload = {
       name: itemForm.name.trim(),
       description: itemForm.description.trim() || undefined,
-      category_name: itemForm.category_name.trim() || undefined,
+      category_id: itemForm.category_id,
+      tag_ids: itemForm.tag_ids,
       color: itemForm.color,
       is_private: itemForm.is_private,
     };
@@ -410,6 +455,6 @@ async function handleDeleteCheckin(checkinId: number) {
 }
 
 onMounted(async () => {
-  await loadItems();
+  await Promise.all([loadItems(), loadItemRelations()]);
 });
 </script>

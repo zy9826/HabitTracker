@@ -9,7 +9,10 @@ class ItemSummary(BaseModel):
     id: int
     name: str
     description: str | None = None
+    category_id: int | None = None
     category_name: str | None = None
+    tag_ids: list[int] = []
+    tag_names: list[str] = []
     color: str
     is_private: bool
     status: str
@@ -19,7 +22,9 @@ class ItemSummary(BaseModel):
 class ItemCreate(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     description: str | None = Field(default=None, max_length=1000)
+    category_id: int | None = None
     category_name: str | None = Field(default=None, max_length=50)
+    tag_ids: list[int] = Field(default_factory=list)
     color: str = Field(default="#48c9ff", min_length=4, max_length=20)
     is_private: bool = False
 
@@ -27,7 +32,9 @@ class ItemCreate(BaseModel):
 class ItemUpdate(BaseModel):
     name: str = Field(min_length=1, max_length=100)
     description: str | None = Field(default=None, max_length=1000)
+    category_id: int | None = None
     category_name: str | None = Field(default=None, max_length=50)
+    tag_ids: list[int] = Field(default_factory=list)
     color: str = Field(default="#48c9ff", min_length=4, max_length=20)
     is_private: bool = False
 

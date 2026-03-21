@@ -4,7 +4,10 @@ export interface ItemSummary {
   id: number;
   name: string;
   description: string | null;
+  category_id: number | null;
   category_name: string | null;
+  tag_ids: number[];
+  tag_names: string[];
   color: string;
   is_private: boolean;
   status: string;
@@ -19,7 +22,9 @@ export interface ItemListResponse {
 export interface CreateItemPayload {
   name: string;
   description?: string;
+  category_id?: number;
   category_name?: string;
+  tag_ids: number[];
   color: string;
   is_private: boolean;
 }
