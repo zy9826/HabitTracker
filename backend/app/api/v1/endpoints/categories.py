@@ -5,9 +5,28 @@ from sqlalchemy.orm import Session
 from app.api.v1.endpoints.users import CurrentUser
 from app.core.database import get_db
 from app.models.category import Category
+from app.models.item import HabitItem
 from app.schemas.category import CategoryCreate, CategoryListResponse, CategoryResponse, CategoryUpdate
 
 router = APIRouter()
+
+
+def _ensure_category_name_available(
+    db: Session,
+    current_user_id: int,
+    category_name: str,
+    exclude_category_id: int | None = None,
+) -> None:
+    statement = select(Category).where(
+        Category.user_id == current_user_id,
+        Category.name == category_name,
+    )
+    if exclude_category_id is not None:
+        statement = statement.where(Category.id != exclude_category_id)
+
+    existing_category = db.scalar(statement)
+    if existing_category is not None:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="分类名称已存在")
 
 
 @router.get("", response_model=CategoryListResponse)
@@ -27,6 +46,7 @@ def create_category(
     current_user: CurrentUser,
     db: Session = Depends(get_db),
 ) -> CategoryResponse:
+    _ensure_category_name_available(db, current_user.id, payload.name)
     category = Category(
         user_id=current_user.id,
         name=payload.name,
@@ -55,9 +75,15 @@ def update_category(
     if category is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="分类不存在")
 
+    _ensure_category_name_available(db, current_user.id, payload.name, exclude_category_id=category.id)
     category.name = payload.name
     category.color = payload.color
     category.sort_order = payload.sort_order
+    linked_items = db.query(HabitItem).filter(
+        HabitItem.user_id == current_user.id,
+        HabitItem.category_id == category.id,
+    )
+    linked_items.update({HabitItem.category_name: payload.name}, synchronize_session=False)
     db.commit()
     db.refresh(category)
     return CategoryResponse.model_validate(category)
@@ -78,5 +104,16 @@ def delete_category(
     if category is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="分类不存在")
 
+    linked_items = db.query(HabitItem).filter(
+        HabitItem.user_id == current_user.id,
+        HabitItem.category_id == category.id,
+    )
+    linked_items.update(
+        {
+            HabitItem.category_id: None,
+            HabitItem.category_name: None,
+        },
+        synchronize_session=False,
+    )
     db.delete(category)
     db.commit()

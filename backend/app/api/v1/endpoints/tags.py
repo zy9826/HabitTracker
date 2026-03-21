@@ -4,10 +4,30 @@ from sqlalchemy.orm import Session
 
 from app.api.v1.endpoints.users import CurrentUser
 from app.core.database import get_db
+from app.models.item import HabitItem
+from app.models.item_tag import HabitItemTag
 from app.models.tag import Tag
 from app.schemas.tag import TagCreate, TagListResponse, TagResponse, TagUpdate
 
 router = APIRouter()
+
+
+def _ensure_tag_name_available(
+    db: Session,
+    current_user_id: int,
+    tag_name: str,
+    exclude_tag_id: int | None = None,
+) -> None:
+    statement = select(Tag).where(
+        Tag.user_id == current_user_id,
+        Tag.name == tag_name,
+    )
+    if exclude_tag_id is not None:
+        statement = statement.where(Tag.id != exclude_tag_id)
+
+    existing_tag = db.scalar(statement)
+    if existing_tag is not None:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="标签名称已存在")
 
 
 @router.get("", response_model=TagListResponse)
@@ -27,6 +47,7 @@ def create_tag(
     current_user: CurrentUser,
     db: Session = Depends(get_db),
 ) -> TagResponse:
+    _ensure_tag_name_available(db, current_user.id, payload.name)
     tag = Tag(
         user_id=current_user.id,
         name=payload.name,
@@ -54,6 +75,7 @@ def update_tag(
     if tag is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="标签不存在")
 
+    _ensure_tag_name_available(db, current_user.id, payload.name, exclude_tag_id=tag.id)
     tag.name = payload.name
     tag.color = payload.color
     db.commit()
@@ -76,5 +98,11 @@ def delete_tag(
     if tag is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="标签不存在")
 
+    db.query(HabitItemTag).filter(
+        HabitItemTag.tag_id == tag.id,
+        HabitItemTag.item_id.in_(
+            select(HabitItem.id).where(HabitItem.user_id == current_user.id)
+        ),
+    ).delete(synchronize_session=False)
     db.delete(tag)
     db.commit()
