@@ -24,6 +24,14 @@ class ItemCreate(BaseModel):
     is_private: bool = False
 
 
+class ItemUpdate(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    description: str | None = Field(default=None, max_length=1000)
+    category_name: str | None = Field(default=None, max_length=50)
+    color: str = Field(default="#48c9ff", min_length=4, max_length=20)
+    is_private: bool = False
+
+
 class ItemListResponse(BaseModel):
     items: list[ItemSummary]
     total: int

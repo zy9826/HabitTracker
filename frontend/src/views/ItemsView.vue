@@ -3,9 +3,9 @@
     <div class="page-header">
       <div>
         <h1 class="page-title">事项管理</h1>
-        <p class="page-subtitle">事项、打卡、历史记录都已经接到真实后端。</p>
+        <p class="page-subtitle">现在支持事项新增、编辑、归档、恢复、打卡和历史记录管理。</p>
       </div>
-      <el-button type="primary" @click="dialogVisible = true">新建事项</el-button>
+      <el-button type="primary" @click="openCreateDialog">新建事项</el-button>
     </div>
 
     <section class="content-section">
@@ -15,6 +15,12 @@
         </el-form-item>
         <el-form-item label="分类">
           <el-input v-model="filters.category" placeholder="输入分类名称筛选" clearable />
+        </el-form-item>
+        <el-form-item label="状态">
+          <el-select v-model="filters.status" clearable placeholder="全部状态" style="width: 160px;">
+            <el-option label="活跃" value="active" />
+            <el-option label="已归档" value="archived" />
+          </el-select>
         </el-form-item>
       </el-form>
 
@@ -29,36 +35,53 @@
       <el-table :data="filteredItems" stripe style="margin-top: 20px;">
         <el-table-column prop="name" label="事项" min-width="180" />
         <el-table-column prop="category_name" label="分类" width="140" />
-        <el-table-column prop="description" label="描述" min-width="260" />
-        <el-table-column prop="status" label="状态" width="120" />
+        <el-table-column prop="description" label="描述" min-width="240" />
+        <el-table-column prop="statusLabel" label="状态" width="120" />
         <el-table-column prop="privacy" label="隐私" width="120" />
         <el-table-column prop="created_at" label="创建时间" width="200" />
-        <el-table-column label="操作" width="180" fixed="right">
+        <el-table-column label="操作" width="260" fixed="right">
           <template #default="{ row }">
-            <el-button link type="primary" @click="openCheckinDialog(row)">打卡</el-button>
-            <el-button link @click="openHistoryDrawer(row)">历史</el-button>
+            <el-button link type="primary" @click="openEditDialog(row.raw)">编辑</el-button>
+            <el-button v-if="row.raw.status === 'active'" link type="primary" @click="openCheckinDialog(row.raw)">打卡</el-button>
+            <el-button link @click="openHistoryDrawer(row.raw)">历史</el-button>
+            <el-button
+              v-if="row.raw.status === 'active'"
+              link
+              type="warning"
+              @click="handleArchive(row.raw)"
+            >
+              归档
+            </el-button>
+            <el-button
+              v-else
+              link
+              type="success"
+              @click="handleActivate(row.raw)"
+            >
+              恢复
+            </el-button>
           </template>
         </el-table-column>
       </el-table>
     </section>
 
-    <el-dialog v-model="dialogVisible" title="新建事项" width="520px">
+    <el-dialog v-model="dialogVisible" :title="dialogMode === 'create' ? '新建事项' : '编辑事项'" width="520px">
       <el-form label-width="96px">
         <el-form-item label="名称">
-          <el-input v-model="createForm.name" maxlength="100" show-word-limit />
+          <el-input v-model="itemForm.name" maxlength="100" show-word-limit />
         </el-form-item>
         <el-form-item label="分类">
-          <el-input v-model="createForm.category_name" maxlength="50" />
+          <el-input v-model="itemForm.category_name" maxlength="50" />
         </el-form-item>
         <el-form-item label="颜色">
-          <el-color-picker v-model="createForm.color" />
+          <el-color-picker v-model="itemForm.color" />
         </el-form-item>
         <el-form-item label="私密">
-          <el-switch v-model="createForm.is_private" />
+          <el-switch v-model="itemForm.is_private" />
         </el-form-item>
         <el-form-item label="描述">
           <el-input
-            v-model="createForm.description"
+            v-model="itemForm.description"
             type="textarea"
             :rows="3"
             maxlength="1000"
@@ -69,7 +92,9 @@
 
       <template #footer>
         <el-button @click="dialogVisible = false">取消</el-button>
-        <el-button type="primary" :loading="submitting" @click="handleCreateItem">保存</el-button>
+        <el-button type="primary" :loading="submitting" @click="handleSubmitItem">
+          {{ dialogMode === 'create' ? '保存' : '更新' }}
+        </el-button>
       </template>
     </el-dialog>
 
@@ -141,18 +166,29 @@
 import { ElMessage } from 'element-plus';
 import { computed, onMounted, reactive, ref } from 'vue';
 import { createCheckin, deleteCheckin, fetchCheckins, type CheckinItem } from '../api/checkins';
-import { createItem, fetchItems, type ItemSummary } from '../api/items';
+import {
+  activateItem,
+  archiveItem,
+  createItem,
+  fetchItems,
+  type ItemSummary,
+  updateItem,
+} from '../api/items';
 import { useAppStore } from '../stores/app';
+
+type DialogMode = 'create' | 'edit';
 
 const appStore = useAppStore();
 const filters = reactive({
   keyword: '',
   category: '',
+  status: '',
 });
 
 const items = ref<ItemSummary[]>([]);
 const historyItems = ref<CheckinItem[]>([]);
 const dialogVisible = ref(false);
+const dialogMode = ref<DialogMode>('create');
 const checkinDialogVisible = ref(false);
 const historyDrawerVisible = ref(false);
 const submitting = ref(false);
@@ -161,8 +197,9 @@ const historyLoading = ref(false);
 const errorMessage = ref('');
 const historyErrorMessage = ref('');
 const selectedItem = ref<ItemSummary | null>(null);
+const editingItem = ref<ItemSummary | null>(null);
 
-const createForm = reactive({
+const itemForm = reactive({
   name: '',
   description: '',
   category_name: '',
@@ -182,11 +219,14 @@ const filteredItems = computed(() =>
     .filter((item) => {
       const keywordMatched = !filters.keyword || item.name.includes(filters.keyword);
       const categoryMatched = !filters.category || (item.category_name || '').includes(filters.category);
-      return keywordMatched && categoryMatched;
+      const statusMatched = !filters.status || item.status === filters.status;
+      return keywordMatched && categoryMatched && statusMatched;
     })
     .map((item) => ({
+      raw: item,
       ...item,
       privacy: item.is_private ? '私密' : '公开',
+      statusLabel: item.status === 'archived' ? '已归档' : '活跃',
       created_at: new Date(item.created_at).toLocaleString('zh-CN'),
     })),
 );
@@ -201,6 +241,14 @@ const historyItemsDisplay = computed(() =>
   })),
 );
 
+function resetItemForm() {
+  itemForm.name = '';
+  itemForm.description = '';
+  itemForm.category_name = '';
+  itemForm.color = '#48c9ff';
+  itemForm.is_private = false;
+}
+
 async function loadItems() {
   errorMessage.value = '';
   try {
@@ -212,34 +260,78 @@ async function loadItems() {
   }
 }
 
-async function handleCreateItem() {
-  if (!createForm.name.trim()) {
+function openCreateDialog() {
+  dialogMode.value = 'create';
+  editingItem.value = null;
+  resetItemForm();
+  dialogVisible.value = true;
+}
+
+function openEditDialog(item: ItemSummary) {
+  dialogMode.value = 'edit';
+  editingItem.value = item;
+  itemForm.name = item.name;
+  itemForm.description = item.description || '';
+  itemForm.category_name = item.category_name || '';
+  itemForm.color = item.color;
+  itemForm.is_private = item.is_private;
+  dialogVisible.value = true;
+}
+
+async function handleSubmitItem() {
+  if (!itemForm.name.trim()) {
     ElMessage.warning('请先输入事项名称');
     return;
   }
 
   submitting.value = true;
   try {
-    await createItem({
-      name: createForm.name.trim(),
-      description: createForm.description.trim() || undefined,
-      category_name: createForm.category_name.trim() || undefined,
-      color: createForm.color,
-      is_private: createForm.is_private,
-    });
-    ElMessage.success('事项已创建');
+    const payload = {
+      name: itemForm.name.trim(),
+      description: itemForm.description.trim() || undefined,
+      category_name: itemForm.category_name.trim() || undefined,
+      color: itemForm.color,
+      is_private: itemForm.is_private,
+    };
+
+    if (dialogMode.value === 'create') {
+      await createItem(payload);
+      ElMessage.success('事项已创建');
+    } else if (editingItem.value) {
+      await updateItem(editingItem.value.id, payload);
+      ElMessage.success('事项已更新');
+    }
+
     dialogVisible.value = false;
-    createForm.name = '';
-    createForm.description = '';
-    createForm.category_name = '';
-    createForm.color = '#48c9ff';
-    createForm.is_private = false;
+    resetItemForm();
     await loadItems();
   } catch (error) {
-    ElMessage.error('创建失败，请检查登录状态或后端服务');
+    ElMessage.error(dialogMode.value === 'create' ? '创建失败，请检查后端服务' : '更新失败，请检查后端服务');
     console.error(error);
   } finally {
     submitting.value = false;
+  }
+}
+
+async function handleArchive(item: ItemSummary) {
+  try {
+    await archiveItem(item.id);
+    ElMessage.success('事项已归档');
+    await loadItems();
+  } catch (error) {
+    ElMessage.error('归档失败，请稍后重试');
+    console.error(error);
+  }
+}
+
+async function handleActivate(item: ItemSummary) {
+  try {
+    await activateItem(item.id);
+    ElMessage.success('事项已恢复');
+    await loadItems();
+  } catch (error) {
+    ElMessage.error('恢复失败，请稍后重试');
+    console.error(error);
   }
 }
 
