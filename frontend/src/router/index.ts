@@ -1,13 +1,14 @@
 import { createRouter, createWebHistory } from 'vue-router';
-import AppShell from '../components/layout/AppShell.vue';
-import LoginView from '../views/LoginView.vue';
-import CalendarView from '../views/CalendarView.vue';
-import CategoriesView from '../views/CategoriesView.vue';
-import DashboardView from '../views/DashboardView.vue';
-import ItemsView from '../views/ItemsView.vue';
-import SettingsView from '../views/SettingsView.vue';
-import TagsView from '../views/TagsView.vue';
 import { useAuthStore } from '../stores/auth';
+
+const AppShell = () => import('../components/layout/AppShell.vue');
+const LoginView = () => import('../views/LoginView.vue');
+const CalendarView = () => import('../views/CalendarView.vue');
+const CategoriesView = () => import('../views/CategoriesView.vue');
+const DashboardView = () => import('../views/DashboardView.vue');
+const ItemsView = () => import('../views/ItemsView.vue');
+const SettingsView = () => import('../views/SettingsView.vue');
+const TagsView = () => import('../views/TagsView.vue');
 
 export const router = createRouter({
   history: createWebHistory(),
