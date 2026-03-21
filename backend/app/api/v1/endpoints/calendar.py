@@ -1,10 +1,10 @@
 from datetime import date
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import and_, func, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.api.v1.endpoints.users import CurrentUser
+from app.api.v1.endpoints.users import CurrentUser, get_privacy_token, is_privacy_unlocked
 from app.core.database import get_db
 from app.models.checkin import HabitCheckin
 from app.models.item import HabitItem
@@ -22,22 +22,31 @@ router = APIRouter()
 def get_calendar_day(
     current_user: CurrentUser,
     target_date: date = Query(alias="date"),
+    privacy_token: str | None = Depends(get_privacy_token),
     db: Session = Depends(get_db),
 ) -> CalendarDayResponse:
-    active_item_count = db.scalar(
-        select(func.count(HabitItem.id)).where(
-            HabitItem.user_id == current_user.id,
-            HabitItem.status == "active",
-        )
-    ) or 0
+    privacy_unlocked = is_privacy_unlocked(current_user, privacy_token)
+
+    active_item_filters = [
+        HabitItem.user_id == current_user.id,
+        HabitItem.status == "active",
+    ]
+    if not privacy_unlocked:
+        active_item_filters.append(HabitItem.is_private.is_(False))
+
+    active_item_count = db.scalar(select(func.count(HabitItem.id)).where(*active_item_filters)) or 0
+
+    checkin_filters = [
+        HabitCheckin.user_id == current_user.id,
+        HabitCheckin.checkin_date == target_date,
+    ]
+    if not privacy_unlocked:
+        checkin_filters.append(HabitItem.is_private.is_(False))
 
     rows = db.execute(
         select(HabitCheckin, HabitItem)
         .join(HabitItem, HabitItem.id == HabitCheckin.item_id)
-        .where(
-            HabitCheckin.user_id == current_user.id,
-            HabitCheckin.checkin_date == target_date,
-        )
+        .where(*checkin_filters)
         .order_by(HabitCheckin.checkin_at.desc())
     ).all()
 
@@ -74,8 +83,19 @@ def get_calendar_range(
     current_user: CurrentUser,
     start_date: date,
     end_date: date,
+    privacy_token: str | None = Depends(get_privacy_token),
     db: Session = Depends(get_db),
 ) -> CalendarRangeResponse:
+    privacy_unlocked = is_privacy_unlocked(current_user, privacy_token)
+
+    range_filters = [
+        HabitCheckin.user_id == current_user.id,
+        HabitCheckin.checkin_date >= start_date,
+        HabitCheckin.checkin_date <= end_date,
+    ]
+    if not privacy_unlocked:
+        range_filters.append(HabitItem.is_private.is_(False))
+
     rows = db.execute(
         select(
             HabitCheckin.checkin_date,
@@ -85,13 +105,7 @@ def get_calendar_range(
             func.count(HabitCheckin.id).label("checkin_count"),
         )
         .join(HabitItem, HabitItem.id == HabitCheckin.item_id)
-        .where(
-            and_(
-                HabitCheckin.user_id == current_user.id,
-                HabitCheckin.checkin_date >= start_date,
-                HabitCheckin.checkin_date <= end_date,
-            )
-        )
+        .where(*range_filters)
         .group_by(HabitCheckin.checkin_date, HabitItem.id, HabitItem.name, HabitItem.color)
         .order_by(HabitCheckin.checkin_date.asc())
     ).all()

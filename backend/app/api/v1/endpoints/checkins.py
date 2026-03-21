@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.v1.endpoints.users import CurrentUser
+from app.api.v1.endpoints.users import CurrentUser, get_privacy_token, is_privacy_unlocked
 from app.core.database import get_db
 from app.models.checkin import HabitCheckin
 from app.models.item import HabitItem
@@ -13,21 +13,32 @@ from app.schemas.checkin import CheckinCreate, CheckinListResponse, CheckinRespo
 router = APIRouter()
 
 
+def _get_owned_item(db: Session, current_user_id: int, item_id: int) -> HabitItem | None:
+    return db.scalar(
+        select(HabitItem).where(
+            HabitItem.id == item_id,
+            HabitItem.user_id == current_user_id,
+        )
+    )
+
+
+def _ensure_item_visible(item: HabitItem, privacy_unlocked: bool) -> None:
+    if item.is_private and not privacy_unlocked:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="事项不存在")
+
+
 @router.post("", response_model=CheckinResponse, status_code=status.HTTP_201_CREATED)
 def create_checkin(
     payload: CheckinCreate,
     current_user: CurrentUser,
+    privacy_token: str | None = Depends(get_privacy_token),
     db: Session = Depends(get_db),
 ) -> CheckinResponse:
-    item = db.scalar(
-        select(HabitItem).where(
-            HabitItem.id == payload.item_id,
-            HabitItem.user_id == current_user.id,
-        )
-    )
+    item = _get_owned_item(db, current_user.id, payload.item_id)
     if item is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="事项不存在")
 
+    _ensure_item_visible(item, is_privacy_unlocked(current_user, privacy_token))
     normalized_checkin_at = (
         payload.checkin_at.astimezone(UTC)
         if payload.checkin_at.tzinfo
@@ -54,17 +65,14 @@ def create_checkin(
 def list_checkins(
     item_id: int,
     current_user: CurrentUser,
+    privacy_token: str | None = Depends(get_privacy_token),
     db: Session = Depends(get_db),
 ) -> CheckinListResponse:
-    item = db.scalar(
-        select(HabitItem).where(
-            HabitItem.id == item_id,
-            HabitItem.user_id == current_user.id,
-        )
-    )
+    item = _get_owned_item(db, current_user.id, item_id)
     if item is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="事项不存在")
 
+    _ensure_item_visible(item, is_privacy_unlocked(current_user, privacy_token))
     checkins = db.scalars(
         select(HabitCheckin)
         .where(
@@ -82,16 +90,22 @@ def list_checkins(
 def delete_checkin(
     checkin_id: int,
     current_user: CurrentUser,
+    privacy_token: str | None = Depends(get_privacy_token),
     db: Session = Depends(get_db),
 ) -> None:
-    checkin = db.scalar(
-        select(HabitCheckin).where(
+    row = db.execute(
+        select(HabitCheckin, HabitItem)
+        .join(HabitItem, HabitItem.id == HabitCheckin.item_id)
+        .where(
             HabitCheckin.id == checkin_id,
             HabitCheckin.user_id == current_user.id,
+            HabitItem.user_id == current_user.id,
         )
-    )
-    if checkin is None:
+    ).first()
+    if row is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="打卡记录不存在")
 
+    checkin, item = row
+    _ensure_item_visible(item, is_privacy_unlocked(current_user, privacy_token))
     db.delete(checkin)
     db.commit()

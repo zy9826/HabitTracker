@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.v1.endpoints.users import CurrentUser
+from app.api.v1.endpoints.users import CurrentUser, get_privacy_token, is_privacy_unlocked
 from app.core.database import get_db
 from app.models.category import Category
 from app.models.item import HabitItem
@@ -51,6 +51,20 @@ def _resolve_tags(
     return tags
 
 
+def _get_owned_item(db: Session, current_user_id: int, item_id: int) -> HabitItem | None:
+    return db.scalar(
+        select(HabitItem).where(
+            HabitItem.id == item_id,
+            HabitItem.user_id == current_user_id,
+        )
+    )
+
+
+def _ensure_item_visible(item: HabitItem, privacy_unlocked: bool) -> None:
+    if item.is_private and not privacy_unlocked:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="事项不存在")
+
+
 def _serialize_item(db: Session, item: HabitItem) -> ItemSummary:
     relations = db.execute(
         select(HabitItemTag.tag_id, Tag.name)
@@ -80,11 +94,19 @@ def _replace_item_tags(db: Session, item_id: int, tags: list[Tag]) -> None:
 
 
 @router.get("", response_model=ItemListResponse)
-def list_items(current_user: CurrentUser, db: Session = Depends(get_db)) -> ItemListResponse:
+def list_items(
+    current_user: CurrentUser,
+    privacy_token: str | None = Depends(get_privacy_token),
+    db: Session = Depends(get_db),
+) -> ItemListResponse:
+    privacy_unlocked = is_privacy_unlocked(current_user, privacy_token)
     items = db.scalars(
-        select(HabitItem).where(HabitItem.user_id == current_user.id).order_by(HabitItem.created_at.desc())
+        select(HabitItem)
+        .where(HabitItem.user_id == current_user.id)
+        .order_by(HabitItem.created_at.desc())
     ).all()
-    summaries = [_serialize_item(db, item) for item in items]
+    visible_items = [item for item in items if privacy_unlocked or not item.is_private]
+    summaries = [_serialize_item(db, item) for item in visible_items]
     return ItemListResponse(items=summaries, total=len(summaries))
 
 
@@ -92,8 +114,15 @@ def list_items(current_user: CurrentUser, db: Session = Depends(get_db)) -> Item
 def create_item(
     payload: ItemCreate,
     current_user: CurrentUser,
+    privacy_token: str | None = Depends(get_privacy_token),
     db: Session = Depends(get_db),
 ) -> ItemSummary:
+    privacy_unlocked = is_privacy_unlocked(current_user, privacy_token)
+    if payload.is_private and not current_user.privacy_password_hash:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="请先设置隐私密码后再创建私密事项")
+    if payload.is_private and not privacy_unlocked:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="请先解锁隐私模式")
+
     category = _resolve_category(db, current_user.id, payload.category_id)
     tags = _resolve_tags(db, current_user.id, payload.tag_ids)
 
@@ -122,16 +151,19 @@ def update_item(
     item_id: int,
     payload: ItemUpdate,
     current_user: CurrentUser,
+    privacy_token: str | None = Depends(get_privacy_token),
     db: Session = Depends(get_db),
 ) -> ItemSummary:
-    item = db.scalar(
-        select(HabitItem).where(
-            HabitItem.id == item_id,
-            HabitItem.user_id == current_user.id,
-        )
-    )
+    privacy_unlocked = is_privacy_unlocked(current_user, privacy_token)
+    item = _get_owned_item(db, current_user.id, item_id)
     if item is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="事项不存在")
+
+    _ensure_item_visible(item, privacy_unlocked)
+    if payload.is_private and not current_user.privacy_password_hash:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="请先设置隐私密码后再保存私密事项")
+    if payload.is_private and not privacy_unlocked:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="请先解锁隐私模式")
 
     category = _resolve_category(db, current_user.id, payload.category_id)
     tags = _resolve_tags(db, current_user.id, payload.tag_ids)
@@ -152,17 +184,14 @@ def update_item(
 def archive_item(
     item_id: int,
     current_user: CurrentUser,
+    privacy_token: str | None = Depends(get_privacy_token),
     db: Session = Depends(get_db),
 ) -> ItemSummary:
-    item = db.scalar(
-        select(HabitItem).where(
-            HabitItem.id == item_id,
-            HabitItem.user_id == current_user.id,
-        )
-    )
+    item = _get_owned_item(db, current_user.id, item_id)
     if item is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="事项不存在")
 
+    _ensure_item_visible(item, is_privacy_unlocked(current_user, privacy_token))
     item.status = "archived"
     db.commit()
     db.refresh(item)
@@ -173,17 +202,14 @@ def archive_item(
 def activate_item(
     item_id: int,
     current_user: CurrentUser,
+    privacy_token: str | None = Depends(get_privacy_token),
     db: Session = Depends(get_db),
 ) -> ItemSummary:
-    item = db.scalar(
-        select(HabitItem).where(
-            HabitItem.id == item_id,
-            HabitItem.user_id == current_user.id,
-        )
-    )
+    item = _get_owned_item(db, current_user.id, item_id)
     if item is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="事项不存在")
 
+    _ensure_item_visible(item, is_privacy_unlocked(current_user, privacy_token))
     item.status = "active"
     db.commit()
     db.refresh(item)
