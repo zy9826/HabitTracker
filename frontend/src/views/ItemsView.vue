@@ -3,7 +3,7 @@
     <div class="page-header">
       <div>
         <h1 class="page-title">事项管理</h1>
-        <p class="page-subtitle">现在支持事项新增、编辑、归档、恢复、打卡和历史记录管理。</p>
+        <p class="page-subtitle">支持事项新增、编辑、归档、恢复、打卡和历史记录管理。</p>
       </div>
       <el-button type="primary" @click="openCreateDialog">新建事项</el-button>
     </div>
@@ -25,6 +25,14 @@
       </el-form>
 
       <el-alert
+        v-if="!appStore.privacyUnlocked && appStore.hasPrivacyPassword"
+        title="当前处于隐私模式锁定状态，私密事项不会显示。"
+        type="info"
+        show-icon
+        style="margin-top: 16px;"
+      />
+
+      <el-alert
         v-if="errorMessage"
         :title="errorMessage"
         type="error"
@@ -43,7 +51,9 @@
         <el-table-column label="操作" width="260" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" @click="openEditDialog(row.raw)">编辑</el-button>
-            <el-button v-if="row.raw.status === 'active'" link type="primary" @click="openCheckinDialog(row.raw)">打卡</el-button>
+            <el-button v-if="row.raw.status === 'active'" link type="primary" @click="openCheckinDialog(row.raw)">
+              打卡
+            </el-button>
             <el-button link @click="openHistoryDrawer(row.raw)">历史</el-button>
             <el-button
               v-if="row.raw.status === 'active'"
@@ -189,8 +199,9 @@
 </template>
 
 <script setup lang="ts">
+import type { AxiosError } from 'axios';
 import { ElMessage } from 'element-plus';
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { fetchCategories, type CategoryItem } from '../api/categories';
 import { createCheckin, deleteCheckin, fetchCheckins, type CheckinItem } from '../api/checkins';
 import {
@@ -245,6 +256,11 @@ const checkinForm = reactive({
   note: '',
 });
 
+function getErrorDetail(error: unknown, fallbackMessage: string) {
+  const detail = (error as AxiosError<{ detail?: string }>).response?.data?.detail;
+  return detail || fallbackMessage;
+}
+
 const filteredItems = computed(() =>
   items.value
     .filter((item) => {
@@ -288,7 +304,7 @@ async function loadItems() {
     const response = await fetchItems();
     items.value = response.items;
   } catch (error) {
-    errorMessage.value = '事项加载失败，请先确认后端服务已经启动。';
+    errorMessage.value = getErrorDetail(error, '事项加载失败，请确认后端服务已经启动。');
     console.error(error);
   }
 }
@@ -351,7 +367,12 @@ async function handleSubmitItem() {
     resetItemForm();
     await loadItems();
   } catch (error) {
-    ElMessage.error(dialogMode.value === 'create' ? '创建失败，请检查后端服务' : '更新失败，请检查后端服务');
+    ElMessage.error(
+      getErrorDetail(
+        error,
+        dialogMode.value === 'create' ? '创建失败，请稍后重试' : '更新失败，请稍后重试',
+      ),
+    );
     console.error(error);
   } finally {
     submitting.value = false;
@@ -364,7 +385,7 @@ async function handleArchive(item: ItemSummary) {
     ElMessage.success('事项已归档');
     await loadItems();
   } catch (error) {
-    ElMessage.error('归档失败，请稍后重试');
+    ElMessage.error(getErrorDetail(error, '归档失败，请稍后重试'));
     console.error(error);
   }
 }
@@ -375,7 +396,7 @@ async function handleActivate(item: ItemSummary) {
     ElMessage.success('事项已恢复');
     await loadItems();
   } catch (error) {
-    ElMessage.error('恢复失败，请稍后重试');
+    ElMessage.error(getErrorDetail(error, '恢复失败，请稍后重试'));
     console.error(error);
   }
 }
@@ -399,7 +420,7 @@ async function openHistoryDrawer(item: ItemSummary) {
     historyItems.value = response.items;
   } catch (error) {
     historyItems.value = [];
-    historyErrorMessage.value = '打卡历史加载失败，请检查后端服务。';
+    historyErrorMessage.value = getErrorDetail(error, '打卡历史加载失败，请稍后重试');
     console.error(error);
   } finally {
     historyLoading.value = false;
@@ -431,8 +452,9 @@ async function handleCreateCheckin() {
     if (historyDrawerVisible.value && selectedItem.value) {
       await openHistoryDrawer(selectedItem.value);
     }
+    await loadItems();
   } catch (error) {
-    ElMessage.error('打卡失败，请检查后端服务');
+    ElMessage.error(getErrorDetail(error, '打卡失败，请稍后重试'));
     console.error(error);
   } finally {
     checkinSubmitting.value = false;
@@ -449,10 +471,20 @@ async function handleDeleteCheckin(checkinId: number) {
     ElMessage.success('记录已删除');
     await openHistoryDrawer(selectedItem.value);
   } catch (error) {
-    ElMessage.error('删除失败，请稍后重试');
+    ElMessage.error(getErrorDetail(error, '删除失败，请稍后重试'));
     console.error(error);
   }
 }
+
+watch(
+  () => appStore.privacyUnlocked,
+  async () => {
+    await loadItems();
+    if (historyDrawerVisible.value && selectedItem.value) {
+      await openHistoryDrawer(selectedItem.value);
+    }
+  },
+);
 
 onMounted(async () => {
   await Promise.all([loadItems(), loadItemRelations()]);

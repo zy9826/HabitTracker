@@ -3,7 +3,7 @@
     <div class="page-header">
       <div>
         <h1 class="page-title">标签管理</h1>
-        <p class="page-subtitle">维护事项标签，后续可以接到事项多标签选择能力。</p>
+        <p class="page-subtitle">维护事项标签，供事项表单多选绑定。</p>
       </div>
       <el-button type="primary" @click="openCreateDialog">新建标签</el-button>
     </div>

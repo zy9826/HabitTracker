@@ -3,7 +3,7 @@
     <div class="page-header">
       <div>
         <h1 class="page-title">分类管理</h1>
-        <p class="page-subtitle">维护事项分类，后续事项表单可以直接切到分类选择器。</p>
+        <p class="page-subtitle">维护事项分类，供事项表单直接选择。</p>
       </div>
       <el-button type="primary" @click="openCreateDialog">新建分类</el-button>
     </div>

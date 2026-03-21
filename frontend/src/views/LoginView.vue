@@ -4,7 +4,7 @@
       <div class="auth-header">
         <div class="auth-badge">HT</div>
         <h1>开始使用 Habit Tracker</h1>
-        <p>先完成注册或登录，我们就能把事项页接到真实接口上。</p>
+        <p>先完成注册或登录，再进入你的习惯事项与打卡记录。</p>
       </div>
 
       <el-tabs v-model="activeTab" stretch>
@@ -40,6 +40,7 @@
 </template>
 
 <script setup lang="ts">
+import type { AxiosError } from 'axios';
 import { ElMessage } from 'element-plus';
 import { reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
@@ -54,6 +55,11 @@ const form = reactive({
   email: '',
   password: '',
 });
+
+function getErrorDetail(error: unknown, fallbackMessage: string) {
+  const detail = (error as AxiosError<{ detail?: string }>).response?.data?.detail;
+  return detail || fallbackMessage;
+}
 
 async function handleSubmit() {
   errorMessage.value = '';
@@ -80,7 +86,7 @@ async function handleSubmit() {
     }
     router.push({ name: 'dashboard' });
   } catch (error) {
-    errorMessage.value = '请求失败，请检查后端是否启动，或确认用户名密码是否正确。';
+    errorMessage.value = getErrorDetail(error, '请求失败，请稍后重试');
     console.error(error);
   }
 }

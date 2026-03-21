@@ -5,7 +5,7 @@
         <div class="brand-mark">HT</div>
         <div>
           <div class="brand-title">Habit Tracker</div>
-          <div class="brand-subtitle">长期事项记录</div>
+          <div class="brand-subtitle">长期习惯打卡记录</div>
         </div>
       </div>
 
@@ -26,8 +26,8 @@
     <main class="shell-main">
       <header class="topbar">
         <div>
-          <div class="topbar-title">开发工作台</div>
-          <div class="topbar-subtitle">认证和事项主链路已经开始接入真实接口</div>
+          <div class="topbar-title">习惯追踪工作台</div>
+          <div class="topbar-subtitle">围绕事项、打卡、分类、标签和隐私模式进行管理</div>
         </div>
         <div class="topbar-actions">
           <div class="user-chip">
@@ -55,17 +55,17 @@ const navItems = [
   {
     path: '/',
     label: '首页',
-    description: '总览与状态',
+    description: '查看当日完成情况',
   },
   {
     path: '/calendar',
     label: '日历',
-    description: '查看打卡分布',
+    description: '按日期或事项查看',
   },
   {
     path: '/items',
     label: '事项',
-    description: '管理习惯事项',
+    description: '管理习惯事项与打卡',
   },
   {
     path: '/categories',

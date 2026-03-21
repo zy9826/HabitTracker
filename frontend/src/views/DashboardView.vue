@@ -3,7 +3,7 @@
     <div class="page-header">
       <div>
         <h1 class="page-title">首页概览</h1>
-        <p class="page-subtitle">这里已经接入真实打卡统计，首页会根据所选日期刷新。</p>
+        <p class="page-subtitle">按所选日期查看当日完成的事项与打卡汇总。</p>
       </div>
       <div style="display: flex; gap: 12px; align-items: center;">
         <el-date-picker
@@ -30,7 +30,7 @@
       <div class="page-header">
         <div>
           <h2 class="page-title" style="font-size: 22px;">所选日期已完成事项</h2>
-          <p class="page-subtitle">数据来源：`/calendar/day`。</p>
+          <p class="page-subtitle">数据来源：`/calendar/day`</p>
         </div>
       </div>
 
@@ -84,7 +84,10 @@ const stats = computed(() => [
   { label: '活跃事项', value: summary.value.active_item_count },
   { label: '当日已打卡事项', value: summary.value.completed_item_count },
   { label: '当日打卡次数', value: summary.value.total_checkins },
-  { label: '未打卡事项', value: summary.value.active_item_count - summary.value.completed_item_count },
+  {
+    label: '当日未打卡事项',
+    value: Math.max(summary.value.active_item_count - summary.value.completed_item_count, 0),
+  },
 ]);
 
 const todayItems = computed(() =>
