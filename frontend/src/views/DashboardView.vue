@@ -132,4 +132,11 @@ watch(
     }
   },
 );
+
+watch(
+  () => appStore.privacyUnlocked,
+  async () => {
+    await loadSummary();
+  },
+);
 </script>

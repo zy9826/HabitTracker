@@ -10,6 +10,10 @@ export const useAppStore = defineStore('app', {
     selectedDate: new Date().toISOString().slice(0, 10),
   }),
   actions: {
+    resetPrivacyState() {
+      this.hasPrivacyPassword = false;
+      this.setPrivacyToken('');
+    },
     setPrivacyUnlocked(value: boolean) {
       this.privacyUnlocked = value;
     },
@@ -31,8 +35,7 @@ export const useAppStore = defineStore('app', {
           this.setPrivacyToken('');
         }
       } catch {
-        this.hasPrivacyPassword = false;
-        this.setPrivacyToken('');
+        this.resetPrivacyState();
       }
     },
     setSelectedDate(value: string) {

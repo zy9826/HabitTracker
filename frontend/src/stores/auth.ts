@@ -2,6 +2,7 @@ import { defineStore } from 'pinia';
 import { fetchCurrentUser, login as loginRequest, register as registerRequest, type AuthUser } from '../api/auth';
 import { AUTH_TOKEN_STORAGE_KEY } from '../constants/auth';
 import { PRIVACY_TOKEN_STORAGE_KEY } from '../constants/privacy';
+import { useAppStore } from './app';
 
 interface Credentials {
   username: string;
@@ -21,6 +22,10 @@ export const useAuthStore = defineStore('auth', {
   actions: {
     clearPrivacySession() {
       sessionStorage.removeItem(PRIVACY_TOKEN_STORAGE_KEY);
+    },
+    resetPrivacyStore() {
+      const appStore = useAppStore();
+      appStore.resetPrivacyState();
     },
     setToken(token: string) {
       this.token = token;
@@ -45,9 +50,11 @@ export const useAuthStore = defineStore('auth', {
       this.loading = true;
       try {
         this.clearPrivacySession();
+        this.resetPrivacyStore();
         const response = await loginRequest(credentials.username, credentials.password);
         this.setToken(response.access_token);
         this.currentUser = response.user;
+        await useAppStore().refreshPrivacyStatus();
       } finally {
         this.loading = false;
       }
@@ -56,6 +63,7 @@ export const useAuthStore = defineStore('auth', {
       this.loading = true;
       try {
         this.clearPrivacySession();
+        this.resetPrivacyStore();
         const response = await registerRequest(
           credentials.username,
           credentials.password,
@@ -63,12 +71,14 @@ export const useAuthStore = defineStore('auth', {
         );
         this.setToken(response.access_token);
         this.currentUser = response.user;
+        await useAppStore().refreshPrivacyStatus();
       } finally {
         this.loading = false;
       }
     },
     logout() {
       this.clearPrivacySession();
+      this.resetPrivacyStore();
       this.setToken('');
       this.currentUser = null;
     },
