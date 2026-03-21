@@ -68,6 +68,16 @@ const navItems = [
     description: '管理习惯事项',
   },
   {
+    path: '/categories',
+    label: '分类',
+    description: '维护事项分类',
+  },
+  {
+    path: '/tags',
+    label: '标签',
+    description: '维护事项标签',
+  },
+  {
     path: '/settings',
     label: '设置',
     description: '账户与隐私',

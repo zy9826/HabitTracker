@@ -2,9 +2,11 @@ import { createRouter, createWebHistory } from 'vue-router';
 import AppShell from '../components/layout/AppShell.vue';
 import LoginView from '../views/LoginView.vue';
 import CalendarView from '../views/CalendarView.vue';
+import CategoriesView from '../views/CategoriesView.vue';
 import DashboardView from '../views/DashboardView.vue';
 import ItemsView from '../views/ItemsView.vue';
 import SettingsView from '../views/SettingsView.vue';
+import TagsView from '../views/TagsView.vue';
 import { useAuthStore } from '../stores/auth';
 
 export const router = createRouter({
@@ -35,6 +37,16 @@ export const router = createRouter({
           path: 'items',
           name: 'items',
           component: ItemsView,
+        },
+        {
+          path: 'categories',
+          name: 'categories',
+          component: CategoriesView,
+        },
+        {
+          path: 'tags',
+          name: 'tags',
+          component: TagsView,
         },
         {
           path: 'settings',
