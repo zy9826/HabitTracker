@@ -183,6 +183,27 @@ def test_privacy_flow(client: TestClient) -> None:
     assert range_unlocked.status_code == 200
     assert len(range_unlocked.json()["events"]) == 2
 
+    item_range_locked = client.get(
+        f"/api/v1/calendar/item-range?item_id={private_item['id']}&start_date=2026-03-01&end_date=2026-03-31",
+        headers=headers,
+    )
+    assert item_range_locked.status_code == 404
+
+    item_range_unlocked = client.get(
+        f"/api/v1/calendar/item-range?item_id={private_item['id']}&start_date=2026-03-01&end_date=2026-03-31",
+        headers=unlocked_headers,
+    )
+    assert item_range_unlocked.status_code == 200
+    item_range_payload = item_range_unlocked.json()
+    assert item_range_payload["item_name"] == "Private item"
+    assert item_range_payload["completed_days"] == 1
+    assert item_range_payload["total_checkins"] == 1
+    assert item_range_payload["total_duration_minutes"] == 15
+    assert item_range_payload["rows"][0]["checkin_date"] == "2026-03-21"
+    assert item_range_payload["rows"][0]["checkin_count"] == 1
+    assert item_range_payload["rows"][0]["total_count_value"] == 2
+    assert item_range_payload["rows"][0]["notes"] == ["private checkin"]
+
     locked_delete = client.delete(f"/api/v1/checkins/{private_checkin['id']}", headers=headers)
     assert locked_delete.status_code == 404
 

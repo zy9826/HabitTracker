@@ -1,6 +1,6 @@
 from datetime import date
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -11,11 +11,27 @@ from app.models.item import HabitItem
 from app.schemas.checkin import (
     CalendarDayResponse,
     CalendarEvent,
+    CalendarItemRangeResponse,
+    CalendarItemRangeRow,
     CalendarRangeResponse,
     ItemCheckinSummary,
 )
 
 router = APIRouter()
+
+
+def _get_owned_item(db: Session, current_user_id: int, item_id: int) -> HabitItem | None:
+    return db.scalar(
+        select(HabitItem).where(
+            HabitItem.id == item_id,
+            HabitItem.user_id == current_user_id,
+        )
+    )
+
+
+def _ensure_item_visible(item: HabitItem, privacy_unlocked: bool) -> None:
+    if item.is_private and not privacy_unlocked:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="事项不存在")
 
 
 @router.get("/day", response_model=CalendarDayResponse)
@@ -125,4 +141,70 @@ def get_calendar_range(
         start_date=start_date,
         end_date=end_date,
         events=events,
+    )
+
+
+@router.get("/item-range", response_model=CalendarItemRangeResponse)
+def get_calendar_item_range(
+    current_user: CurrentUser,
+    item_id: int,
+    start_date: date,
+    end_date: date,
+    privacy_token: str | None = Depends(get_privacy_token),
+    db: Session = Depends(get_db),
+) -> CalendarItemRangeResponse:
+    privacy_unlocked = is_privacy_unlocked(current_user, privacy_token)
+    item = _get_owned_item(db, current_user.id, item_id)
+    if item is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="事项不存在")
+
+    _ensure_item_visible(item, privacy_unlocked)
+    rows = db.scalars(
+        select(HabitCheckin)
+        .where(
+            HabitCheckin.user_id == current_user.id,
+            HabitCheckin.item_id == item_id,
+            HabitCheckin.checkin_date >= start_date,
+            HabitCheckin.checkin_date <= end_date,
+        )
+        .order_by(HabitCheckin.checkin_date.desc(), HabitCheckin.checkin_at.desc())
+    ).all()
+
+    grouped_rows: dict[date, CalendarItemRangeRow] = {}
+    total_duration_minutes = 0
+
+    for checkin in rows:
+        total_duration_minutes += checkin.duration_minutes or 0
+        if checkin.checkin_date not in grouped_rows:
+            grouped_rows[checkin.checkin_date] = CalendarItemRangeRow(
+                checkin_date=checkin.checkin_date,
+                checkin_count=0,
+                total_count_value=0,
+                total_duration_minutes=0,
+                latest_checkin_at=checkin.checkin_at,
+                notes=[],
+            )
+
+        summary = grouped_rows[checkin.checkin_date]
+        summary.checkin_count += 1
+        summary.total_count_value += checkin.count_value or 0
+        summary.total_duration_minutes += checkin.duration_minutes or 0
+        if checkin.checkin_at > summary.latest_checkin_at:
+            summary.latest_checkin_at = checkin.checkin_at
+        if checkin.note:
+            summary.notes.append(checkin.note)
+
+    summary_rows = sorted(grouped_rows.values(), key=lambda row: row.checkin_date, reverse=True)
+
+    return CalendarItemRangeResponse(
+        item_id=item.id,
+        item_name=item.name,
+        category_name=item.category_name,
+        color=item.color,
+        start_date=start_date,
+        end_date=end_date,
+        completed_days=len(summary_rows),
+        total_checkins=len(rows),
+        total_duration_minutes=total_duration_minutes,
+        rows=summary_rows,
     )

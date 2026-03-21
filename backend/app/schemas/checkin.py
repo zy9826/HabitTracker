@@ -59,3 +59,25 @@ class CalendarRangeResponse(BaseModel):
     start_date: date
     end_date: date
     events: list[CalendarEvent]
+
+
+class CalendarItemRangeRow(BaseModel):
+    checkin_date: date
+    checkin_count: int
+    total_count_value: int
+    total_duration_minutes: int
+    latest_checkin_at: datetime
+    notes: list[str]
+
+
+class CalendarItemRangeResponse(BaseModel):
+    item_id: int
+    item_name: str
+    category_name: str | None = None
+    color: str
+    start_date: date
+    end_date: date
+    completed_days: int
+    total_checkins: int
+    total_duration_minutes: int
+    rows: list[CalendarItemRangeRow]
