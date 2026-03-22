@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.router import api_router
 from app.core.config import settings
 from app.core.database import Base, engine
-from app.models import category, checkin, item, item_tag, tag, user  # noqa: F401
+from app.models import access_token, category, checkin, item, item_tag, tag, user  # noqa: F401
 
 
 @asynccontextmanager
