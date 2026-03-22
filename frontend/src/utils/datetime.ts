@@ -32,6 +32,16 @@ export function formatDateTimeInputValue(value: string | Date = new Date()) {
   return `${formatLocalDate(date)}T${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
 }
 
+function formatTimezoneOffset(date: Date) {
+  const totalMinutes = -date.getTimezoneOffset();
+  const sign = totalMinutes >= 0 ? '+' : '-';
+  const absoluteMinutes = Math.abs(totalMinutes);
+  const hours = Math.floor(absoluteMinutes / 60);
+  const minutes = absoluteMinutes % 60;
+  return `${sign}${pad(hours)}:${pad(minutes)}`;
+}
+
 export function toApiDateTime(value: string) {
-  return buildDateFromParts(value).toISOString();
+  const date = buildDateFromParts(value);
+  return `${formatLocalDate(date)}T${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}${formatTimezoneOffset(date)}`;
 }

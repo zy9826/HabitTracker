@@ -85,8 +85,7 @@
                     size="small"
                     type="primary"
                     plain
-                    :loading="quickCheckinLoadingId === item.id"
-                    @click="handleQuickCheckin(item)"
+                    @click="openQuickCheckinDialog(item)"
                   >
                     打卡
                   </el-button>
@@ -97,6 +96,45 @@
         </div>
       </aside>
     </section>
+
+    <el-dialog v-model="quickCheckinDialogVisible" title="新增打卡" width="520px">
+      <el-form label-width="96px">
+        <el-form-item label="事项">
+          <el-input :model-value="quickCheckinItem?.name || ''" disabled />
+        </el-form-item>
+        <el-form-item label="打卡时间">
+          <el-date-picker
+            v-model="quickCheckinForm.checkin_at"
+            type="datetime"
+            format="YYYY-MM-DD HH:mm"
+            value-format="YYYY-MM-DDTHH:mm:ss"
+            style="width: 100%;"
+          />
+        </el-form-item>
+        <el-form-item label="次数">
+          <el-input-number v-model="quickCheckinForm.count_value" :min="1" :controls="true" />
+        </el-form-item>
+        <el-form-item label="时长">
+          <el-input-number v-model="quickCheckinForm.duration_minutes" :min="1" :controls="true" />
+        </el-form-item>
+        <el-form-item label="备注">
+          <el-input
+            v-model="quickCheckinForm.note"
+            type="textarea"
+            :rows="3"
+            maxlength="1000"
+            show-word-limit
+          />
+        </el-form-item>
+      </el-form>
+
+      <template #footer>
+        <el-button @click="quickCheckinDialogVisible = false">取消</el-button>
+        <el-button type="primary" :loading="quickCheckinSubmitting" @click="handleSubmitQuickCheckin">
+          保存打卡
+        </el-button>
+      </template>
+    </el-dialog>
 
     <section v-if="displayMode === 'date'" class="content-section">
       <div class="page-header">
@@ -207,7 +245,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { ElMessage } from 'element-plus';
 import zhCnLocale from '@fullcalendar/core/locales/zh-cn';
 import FullCalendar from '@fullcalendar/vue3';
@@ -226,7 +264,11 @@ import { fetchCategories, type CategoryItem } from '../api/categories';
 import { createCheckin } from '../api/checkins';
 import { fetchItems, type ItemSummary } from '../api/items';
 import { useAppStore } from '../stores/app';
-import { formatLocalDate, formatLocalDateTime, toApiDateTime } from '../utils/datetime';
+import {
+  formatLocalDate,
+  formatLocalDateTime,
+  toApiDateTime,
+} from '../utils/datetime';
 
 type CalendarViewMode = 'dayGridMonth' | 'timeGridWeek' | 'timeGridDay';
 type DisplayMode = 'date' | 'item';
@@ -261,7 +303,15 @@ const dateDetailLoading = ref(false);
 const itemDetailLoading = ref(false);
 const visibleItemIds = ref<number[]>([]);
 const collapsedCategoryKeys = ref<string[]>([]);
-const quickCheckinLoadingId = ref<number | null>(null);
+const quickCheckinDialogVisible = ref(false);
+const quickCheckinSubmitting = ref(false);
+const quickCheckinItem = ref<ItemSummary | null>(null);
+const quickCheckinForm = reactive({
+  checkin_at: '',
+  count_value: undefined as number | undefined,
+  duration_minutes: undefined as number | undefined,
+  note: '',
+});
 
 const viewOptions = [
   { label: '月', value: 'dayGridMonth' },
@@ -511,14 +561,6 @@ function focusItem(itemId: number) {
   displayMode.value = 'item';
 }
 
-function buildQuickCheckinValue(date: string) {
-  const now = new Date();
-  const hours = String(now.getHours()).padStart(2, '0');
-  const minutes = String(now.getMinutes()).padStart(2, '0');
-  const seconds = String(now.getSeconds()).padStart(2, '0');
-  return `${date}T${hours}:${minutes}:${seconds}`;
-}
-
 async function loadItemsAndCategories() {
   try {
     const [itemResponse, categoryResponse] = await Promise.all([fetchItems(), fetchCategories()]);
@@ -598,20 +640,43 @@ async function refreshCalendarData() {
   }
 }
 
-async function handleQuickCheckin(item: ItemSummary) {
-  quickCheckinLoadingId.value = item.id;
+function openQuickCheckinDialog(item: ItemSummary) {
+  quickCheckinItem.value = item;
+  quickCheckinForm.checkin_at = `${selectedDate.value}T08:00:00`;
+  quickCheckinForm.count_value = undefined;
+  quickCheckinForm.duration_minutes = undefined;
+  quickCheckinForm.note = '';
+  quickCheckinDialogVisible.value = true;
+}
+
+async function handleSubmitQuickCheckin() {
+  if (!quickCheckinItem.value) {
+    return;
+  }
+
+  if (!quickCheckinForm.checkin_at) {
+    ElMessage.warning('请先选择打卡时间');
+    return;
+  }
+
+  quickCheckinSubmitting.value = true;
   try {
     await createCheckin({
-      item_id: item.id,
-      checkin_at: toApiDateTime(buildQuickCheckinValue(selectedDate.value)),
+      item_id: quickCheckinItem.value.id,
+      checkin_at: toApiDateTime(quickCheckinForm.checkin_at),
+      count_value: quickCheckinForm.count_value,
+      duration_minutes: quickCheckinForm.duration_minutes,
+      note: quickCheckinForm.note.trim() || undefined,
     });
-    ElMessage.success(`${item.name} 已快捷打卡`);
+    ElMessage.success(`${quickCheckinItem.value.name} 已打卡`);
+    appStore.setSelectedDate(quickCheckinForm.checkin_at.slice(0, 10));
+    quickCheckinDialogVisible.value = false;
     await refreshCalendarData();
   } catch (error) {
-    ElMessage.error('快捷打卡失败，请稍后重试');
+    ElMessage.error('打卡失败，请稍后重试');
     console.error(error);
   } finally {
-    quickCheckinLoadingId.value = null;
+    quickCheckinSubmitting.value = false;
   }
 }
 

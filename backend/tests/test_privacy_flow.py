@@ -106,7 +106,7 @@ def test_privacy_flow(client: TestClient) -> None:
         "/api/v1/checkins",
         json={
             "item_id": private_item["id"],
-            "checkin_at": "2026-03-21T08:30:00Z",
+            "checkin_at": "2026-03-21T00:30:00+08:00",
             "count_value": 2,
             "duration_minutes": 15,
             "note": "private checkin",
@@ -115,6 +115,8 @@ def test_privacy_flow(client: TestClient) -> None:
     )
     assert private_checkin_response.status_code == 201
     private_checkin = private_checkin_response.json()
+    assert private_checkin["checkin_at"] == "2026-03-20T16:30:00Z"
+    assert private_checkin["checkin_date"] == "2026-03-21"
 
     public_checkin_response = client.post(
         "/api/v1/checkins",

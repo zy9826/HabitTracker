@@ -53,7 +53,7 @@ def test_datetime_fields_are_serialized_as_utc_iso_strings(client: TestClient) -
         "/api/v1/checkins",
         json={
             "item_id": item_payload["id"],
-            "checkin_at": "2026-03-22T18:30:00+08:00",
+            "checkin_at": "2026-03-22T00:30:00+08:00",
             "count_value": 2,
             "duration_minutes": 20,
             "note": "timezone check",
@@ -62,7 +62,7 @@ def test_datetime_fields_are_serialized_as_utc_iso_strings(client: TestClient) -
     )
     assert checkin_response.status_code == 201
     checkin_payload = checkin_response.json()
-    assert checkin_payload["checkin_at"] == "2026-03-22T10:30:00Z"
+    assert checkin_payload["checkin_at"] == "2026-03-21T16:30:00Z"
     assert checkin_payload["checkin_date"] == "2026-03-22"
 
     history_response = client.get(
@@ -71,12 +71,12 @@ def test_datetime_fields_are_serialized_as_utc_iso_strings(client: TestClient) -
     )
     assert history_response.status_code == 200
     history_payload = history_response.json()
-    assert history_payload["items"][0]["checkin_at"] == "2026-03-22T10:30:00Z"
+    assert history_payload["items"][0]["checkin_at"] == "2026-03-21T16:30:00Z"
 
     day_response = client.get("/api/v1/calendar/day?date=2026-03-22", headers=headers)
     assert day_response.status_code == 200
     day_payload = day_response.json()
-    assert day_payload["completed_items"][0]["latest_checkin_at"] == "2026-03-22T10:30:00Z"
+    assert day_payload["completed_items"][0]["latest_checkin_at"] == "2026-03-21T16:30:00Z"
 
     item_range_response = client.get(
         f"/api/v1/calendar/item-range?item_id={item_payload['id']}&start_date=2026-03-01&end_date=2026-03-31",
@@ -84,4 +84,4 @@ def test_datetime_fields_are_serialized_as_utc_iso_strings(client: TestClient) -
     )
     assert item_range_response.status_code == 200
     item_range_payload = item_range_response.json()
-    assert item_range_payload["rows"][0]["latest_checkin_at"] == "2026-03-22T10:30:00Z"
+    assert item_range_payload["rows"][0]["latest_checkin_at"] == "2026-03-21T16:30:00Z"
