@@ -30,7 +30,11 @@
               <h3 class="sidebar-title">快捷打卡</h3>
               <p class="sidebar-subtitle">当前选中日期：{{ selectedDate }}</p>
             </div>
-            <el-button link type="primary" @click="toggleAllVisible(true)">全部显示</el-button>
+            <div class="sidebar-actions">
+              <el-button link type="primary" @click="toggleAllVisible(true)">全部显示</el-button>
+              <el-button link @click="expandAllCategories">全部展开</el-button>
+              <el-button link @click="collapseAllCategories">全部折叠</el-button>
+            </div>
           </div>
 
           <el-empty
@@ -53,10 +57,15 @@
                 >
                   <span class="category-name">{{ group.label }}</span>
                 </el-checkbox>
-                <span class="category-count">{{ group.items.length }} 项</span>
+                <div class="category-meta">
+                  <span class="category-count">{{ group.items.length }} 项</span>
+                  <el-button link type="primary" @click="toggleCategoryCollapsed(group.key)">
+                    {{ isCategoryCollapsed(group.key) ? '展开' : '折叠' }}
+                  </el-button>
+                </div>
               </div>
 
-              <div class="item-list">
+              <div v-show="!isCategoryCollapsed(group.key)" class="item-list">
                 <div
                   v-for="item in group.items"
                   :key="item.id"
@@ -251,6 +260,7 @@ const displayMode = ref<DisplayMode>('date');
 const dateDetailLoading = ref(false);
 const itemDetailLoading = ref(false);
 const visibleItemIds = ref<number[]>([]);
+const collapsedCategoryKeys = ref<string[]>([]);
 const quickCheckinLoadingId = ref<number | null>(null);
 
 const viewOptions = [
@@ -431,8 +441,33 @@ function syncVisibleItems() {
   visibleItemIds.value = [...nextVisible, ...newIds];
 }
 
+function syncCollapsedCategories() {
+  const validKeys = new Set(categoryTree.value.map((group) => group.key));
+  collapsedCategoryKeys.value = collapsedCategoryKeys.value.filter((key) => validKeys.has(key));
+}
+
 function isItemVisible(itemId: number) {
   return visibleItemIdSet.value.has(itemId);
+}
+
+function isCategoryCollapsed(categoryKey: string) {
+  return collapsedCategoryKeys.value.includes(categoryKey);
+}
+
+function toggleCategoryCollapsed(categoryKey: string) {
+  if (isCategoryCollapsed(categoryKey)) {
+    collapsedCategoryKeys.value = collapsedCategoryKeys.value.filter((key) => key !== categoryKey);
+    return;
+  }
+  collapsedCategoryKeys.value = [...collapsedCategoryKeys.value, categoryKey];
+}
+
+function expandAllCategories() {
+  collapsedCategoryKeys.value = [];
+}
+
+function collapseAllCategories() {
+  collapsedCategoryKeys.value = categoryTree.value.map((group) => group.key);
 }
 
 function toggleItemVisible(itemId: number, checked: boolean | string | number) {
@@ -491,6 +526,7 @@ async function loadItemsAndCategories() {
     categories.value = categoryResponse.items;
     syncSelectedItem();
     syncVisibleItems();
+    syncCollapsedCategories();
   } catch (error) {
     errorMessage.value = '事项列表加载失败，请确认后端服务已启动。';
     console.error(error);
@@ -664,6 +700,13 @@ onMounted(async () => {
   margin-bottom: 16px;
 }
 
+.sidebar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
 .sidebar-title {
   margin: 0;
   font-size: 18px;
@@ -694,6 +737,12 @@ onMounted(async () => {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+}
+
+.category-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .category-name {
@@ -796,6 +845,11 @@ onMounted(async () => {
 
 @media (max-width: 960px) {
   .calendar-toolbar {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .sidebar-actions {
     width: 100%;
     justify-content: flex-start;
   }
