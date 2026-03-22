@@ -11,15 +11,82 @@
       </div>
     </div>
 
-    <section class="content-section">
-      <el-alert
-        v-if="errorMessage"
-        :title="errorMessage"
-        type="error"
-        show-icon
-        style="margin-bottom: 16px;"
-      />
-      <FullCalendar ref="calendarRef" :options="calendarOptions" />
+    <section class="content-section calendar-layout">
+      <div class="calendar-main">
+        <el-alert
+          v-if="errorMessage"
+          :title="errorMessage"
+          type="error"
+          show-icon
+          style="margin-bottom: 16px;"
+        />
+        <FullCalendar ref="calendarRef" :options="calendarOptions" />
+      </div>
+
+      <aside class="calendar-sidebar">
+        <div class="sidebar-card">
+          <div class="sidebar-header">
+            <div>
+              <h3 class="sidebar-title">快捷打卡</h3>
+              <p class="sidebar-subtitle">当前选中日期：{{ selectedDate }}</p>
+            </div>
+            <el-button link type="primary" @click="toggleAllVisible(true)">全部显示</el-button>
+          </div>
+
+          <el-empty
+            v-if="categoryTree.length === 0"
+            description="暂无可展示的活跃事项"
+            :image-size="84"
+          />
+
+          <div v-else class="category-tree">
+            <section
+              v-for="group in categoryTree"
+              :key="group.key"
+              class="category-group"
+            >
+              <div class="category-row">
+                <el-checkbox
+                  :model-value="group.checked"
+                  :indeterminate="group.indeterminate"
+                  @change="toggleCategoryVisible(group, $event)"
+                >
+                  <span class="category-name">{{ group.label }}</span>
+                </el-checkbox>
+                <span class="category-count">{{ group.items.length }} 项</span>
+              </div>
+
+              <div class="item-list">
+                <div
+                  v-for="item in group.items"
+                  :key="item.id"
+                  class="item-row"
+                >
+                  <div class="item-main">
+                    <el-checkbox
+                      :model-value="isItemVisible(item.id)"
+                      @change="toggleItemVisible(item.id, $event)"
+                    />
+                    <button class="item-link" type="button" @click="focusItem(item.id)">
+                      <span class="item-color" :style="{ backgroundColor: item.color }" />
+                      <span class="item-name">{{ item.name }}</span>
+                    </button>
+                  </div>
+                  <el-button
+                    size="small"
+                    type="primary"
+                    plain
+                    :loading="quickCheckinLoadingId === item.id"
+                    @click="handleQuickCheckin(item)"
+                  >
+                    打卡
+                  </el-button>
+                </div>
+              </div>
+            </section>
+          </div>
+        </div>
+      </aside>
     </section>
 
     <section v-if="displayMode === 'date'" class="content-section">
@@ -132,6 +199,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
+import { ElMessage } from 'element-plus';
 import zhCnLocale from '@fullcalendar/core/locales/zh-cn';
 import FullCalendar from '@fullcalendar/vue3';
 import dayGridPlugin from '@fullcalendar/daygrid';
@@ -145,21 +213,31 @@ import {
   type CalendarEvent,
   type CalendarItemRangeResponse,
 } from '../api/calendar';
+import { fetchCategories, type CategoryItem } from '../api/categories';
+import { createCheckin } from '../api/checkins';
 import { fetchItems, type ItemSummary } from '../api/items';
 import { useAppStore } from '../stores/app';
-import { formatLocalDate, formatLocalDateTime } from '../utils/datetime';
+import { formatLocalDate, formatLocalDateTime, toApiDateTime } from '../utils/datetime';
 
 type CalendarViewMode = 'dayGridMonth' | 'timeGridWeek' | 'timeGridDay';
 type DisplayMode = 'date' | 'item';
 type CalendarDateClickArg = { dateStr: string };
 type CalendarDatesSetArg = { start: Date; end: Date };
 type CalendarEventClickArg = { event: { startStr: string } };
+type CategoryGroup = {
+  key: string;
+  label: string;
+  items: ItemSummary[];
+  checked: boolean;
+  indeterminate: boolean;
+};
 
 const appStore = useAppStore();
 const calendarRef = ref<InstanceType<typeof FullCalendar> | null>(null);
 const errorMessage = ref('');
-const events = ref<CalendarEvent[]>([]);
+const rawEvents = ref<CalendarEvent[]>([]);
 const items = ref<ItemSummary[]>([]);
+const categories = ref<CategoryItem[]>([]);
 const daySummary = ref<CalendarDayResponse | null>(null);
 const selectedItemRange = ref<CalendarItemRangeResponse | null>(null);
 const visibleRange = ref({
@@ -172,6 +250,8 @@ const viewMode = ref<CalendarViewMode>('dayGridMonth');
 const displayMode = ref<DisplayMode>('date');
 const dateDetailLoading = ref(false);
 const itemDetailLoading = ref(false);
+const visibleItemIds = ref<number[]>([]);
+const quickCheckinLoadingId = ref<number | null>(null);
 
 const viewOptions = [
   { label: '月', value: 'dayGridMonth' },
@@ -185,6 +265,54 @@ const displayOptions = [
 ];
 
 const selectableItems = computed(() => items.value.filter((item) => item.status === 'active'));
+const visibleItemIdSet = computed(() => new Set(visibleItemIds.value));
+
+const categoryTree = computed<CategoryGroup[]>(() => {
+  const activeItems = selectableItems.value;
+  const categoryMap = new Map<number | null, ItemSummary[]>();
+
+  for (const item of activeItems) {
+    const key = item.category_id ?? null;
+    const bucket = categoryMap.get(key) || [];
+    bucket.push(item);
+    categoryMap.set(key, bucket);
+  }
+
+  const groups: CategoryGroup[] = [];
+
+  for (const category of categories.value) {
+    const categoryItems = categoryMap.get(category.id) || [];
+    if (categoryItems.length === 0) {
+      continue;
+    }
+    groups.push(buildCategoryGroup(`category-${category.id}`, category.name, categoryItems));
+    categoryMap.delete(category.id);
+  }
+
+  const uncategorizedItems = categoryMap.get(null) || [];
+  if (uncategorizedItems.length > 0) {
+    groups.push(buildCategoryGroup('category-none', '未分类', uncategorizedItems));
+  }
+
+  for (const [categoryId, categoryItems] of categoryMap.entries()) {
+    if (categoryId === null || categoryItems.length === 0) {
+      continue;
+    }
+    groups.push(
+      buildCategoryGroup(
+        `category-fallback-${categoryId}`,
+        categoryItems[0].category_name || '未命名分类',
+        categoryItems,
+      ),
+    );
+  }
+
+  return groups;
+});
+
+const calendarEvents = computed(() =>
+  rawEvents.value.filter((event) => visibleItemIdSet.value.has(event.item_id)),
+);
 
 const visibleRangeLabel = computed(() => {
   if (!visibleRange.value.start || !visibleRange.value.end) {
@@ -220,7 +348,7 @@ const calendarOptions = computed(() => ({
   initialDate: selectedDate.value,
   height: 'auto',
   locale: zhCnLocale,
-  events: events.value,
+  events: calendarEvents.value,
   headerToolbar: {
     left: 'prev,next today',
     center: 'title',
@@ -246,6 +374,17 @@ const calendarOptions = computed(() => ({
     applySelectedDate(info.event.startStr.slice(0, 10));
   },
 }));
+
+function buildCategoryGroup(key: string, label: string, categoryItems: ItemSummary[]) {
+  const checkedCount = categoryItems.filter((item) => visibleItemIdSet.value.has(item.id)).length;
+  return {
+    key,
+    label,
+    items: categoryItems,
+    checked: checkedCount === categoryItems.length,
+    indeterminate: checkedCount > 0 && checkedCount < categoryItems.length,
+  };
+}
 
 function addDays(date: Date, days: number) {
   const next = new Date(date);
@@ -274,11 +413,84 @@ function syncSelectedItem() {
   }
 }
 
-async function loadItemsForSelection() {
+function syncVisibleItems() {
+  const activeIds = selectableItems.value.map((item) => item.id);
+  if (activeIds.length === 0) {
+    visibleItemIds.value = [];
+    return;
+  }
+
+  if (visibleItemIds.value.length === 0) {
+    visibleItemIds.value = [...activeIds];
+    return;
+  }
+
+  const previousVisible = new Set(visibleItemIds.value);
+  const nextVisible = activeIds.filter((id) => previousVisible.has(id));
+  const newIds = activeIds.filter((id) => !previousVisible.has(id));
+  visibleItemIds.value = [...nextVisible, ...newIds];
+}
+
+function isItemVisible(itemId: number) {
+  return visibleItemIdSet.value.has(itemId);
+}
+
+function toggleItemVisible(itemId: number, checked: boolean | string | number) {
+  const nextChecked = Boolean(checked);
+  const nextVisible = new Set(visibleItemIds.value);
+
+  if (nextChecked) {
+    nextVisible.add(itemId);
+  } else {
+    nextVisible.delete(itemId);
+  }
+
+  visibleItemIds.value = selectableItems.value
+    .map((item) => item.id)
+    .filter((id) => nextVisible.has(id));
+}
+
+function toggleCategoryVisible(group: CategoryGroup, checked: boolean | string | number) {
+  const nextChecked = Boolean(checked);
+  const nextVisible = new Set(visibleItemIds.value);
+
+  for (const item of group.items) {
+    if (nextChecked) {
+      nextVisible.add(item.id);
+    } else {
+      nextVisible.delete(item.id);
+    }
+  }
+
+  visibleItemIds.value = selectableItems.value
+    .map((item) => item.id)
+    .filter((id) => nextVisible.has(id));
+}
+
+function toggleAllVisible(checked: boolean) {
+  visibleItemIds.value = checked ? selectableItems.value.map((item) => item.id) : [];
+}
+
+function focusItem(itemId: number) {
+  selectedItemId.value = itemId;
+  displayMode.value = 'item';
+}
+
+function buildQuickCheckinValue(date: string) {
+  const now = new Date();
+  const hours = String(now.getHours()).padStart(2, '0');
+  const minutes = String(now.getMinutes()).padStart(2, '0');
+  const seconds = String(now.getSeconds()).padStart(2, '0');
+  return `${date}T${hours}:${minutes}:${seconds}`;
+}
+
+async function loadItemsAndCategories() {
   try {
-    const response = await fetchItems();
-    items.value = response.items;
+    const [itemResponse, categoryResponse] = await Promise.all([fetchItems(), fetchCategories()]);
+    items.value = itemResponse.items;
+    categories.value = categoryResponse.items;
     syncSelectedItem();
+    syncVisibleItems();
   } catch (error) {
     errorMessage.value = '事项列表加载失败，请确认后端服务已启动。';
     console.error(error);
@@ -293,7 +505,7 @@ async function loadCalendarEvents() {
   errorMessage.value = '';
   try {
     const response = await fetchCalendarRange(visibleRange.value.start, visibleRange.value.end);
-    events.value = response.events;
+    rawEvents.value = response.events;
   } catch (error) {
     errorMessage.value = '日历数据加载失败，请确认后端服务已启动。';
     console.error(error);
@@ -341,6 +553,32 @@ async function loadSelectedItemRange() {
   }
 }
 
+async function refreshCalendarData() {
+  await loadCalendarEvents();
+  if (displayMode.value === 'date') {
+    await loadDaySummary();
+  } else {
+    await loadSelectedItemRange();
+  }
+}
+
+async function handleQuickCheckin(item: ItemSummary) {
+  quickCheckinLoadingId.value = item.id;
+  try {
+    await createCheckin({
+      item_id: item.id,
+      checkin_at: toApiDateTime(buildQuickCheckinValue(selectedDate.value)),
+    });
+    ElMessage.success(`${item.name} 已快捷打卡`);
+    await refreshCalendarData();
+  } catch (error) {
+    ElMessage.error('快捷打卡失败，请稍后重试');
+    console.error(error);
+  } finally {
+    quickCheckinLoadingId.value = null;
+  }
+}
+
 watch(viewMode, (value) => {
   calendarRef.value?.getApi().changeView(value);
 });
@@ -377,18 +615,13 @@ watch(
 watch(
   () => appStore.privacyUnlocked,
   async () => {
-    await loadItemsForSelection();
-    await loadCalendarEvents();
-    if (displayMode.value === 'date') {
-      await loadDaySummary();
-    } else {
-      await loadSelectedItemRange();
-    }
+    await loadItemsAndCategories();
+    await refreshCalendarData();
   },
 );
 
 onMounted(async () => {
-  await loadItemsForSelection();
+  await loadItemsAndCategories();
   await loadDaySummary();
 });
 </script>
@@ -399,6 +632,132 @@ onMounted(async () => {
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 12px;
+}
+
+.calendar-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 20px;
+  align-items: start;
+}
+
+.calendar-main {
+  min-width: 0;
+}
+
+.calendar-sidebar {
+  min-width: 0;
+}
+
+.sidebar-card {
+  border: 1px solid #e6edf5;
+  border-radius: 18px;
+  background: linear-gradient(180deg, #f8fbff 0%, #ffffff 100%);
+  padding: 16px;
+}
+
+.sidebar-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.sidebar-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.sidebar-subtitle {
+  margin: 4px 0 0;
+  color: #66758c;
+  font-size: 13px;
+}
+
+.category-tree {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.category-group {
+  border: 1px solid #ebf0f6;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.88);
+  padding: 12px;
+}
+
+.category-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.category-name {
+  font-weight: 600;
+  color: #18212f;
+}
+
+.category-count {
+  color: #6f8099;
+  font-size: 12px;
+}
+
+.item-list {
+  margin-top: 10px;
+  padding-left: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  border-left: 2px solid #edf3fb;
+}
+
+.item-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.item-main {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.item-link {
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: none;
+  background: transparent;
+  padding: 0;
+  color: #2b3950;
+  cursor: pointer;
+}
+
+.item-link:hover .item-name {
+  color: #1f8fff;
+}
+
+.item-color {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.item-name {
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: color 0.2s ease;
 }
 
 .calendar-section-title {
@@ -427,6 +786,12 @@ onMounted(async () => {
 :deep(.fc .fc-button-primary:disabled) {
   border-color: #9cc8ff;
   background: #9cc8ff;
+}
+
+@media (max-width: 1100px) {
+  .calendar-layout {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (max-width: 960px) {
