@@ -195,7 +195,7 @@
 
 <script setup lang="ts">
 import type { AxiosError } from 'axios';
-import { ElMessage } from 'element-plus';
+import { ElMessage, ElNotification } from 'element-plus';
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { fetchCategories, type CategoryItem } from '../api/categories';
 import { createCheckin, deleteCheckin, fetchCheckins, type CheckinItem } from '../api/checkins';
@@ -258,10 +258,13 @@ function getErrorDetail(error: unknown, fallbackMessage: string) {
 }
 
 function showTopRightSuccess(message: string) {
-  ElMessage({
+  ElNotification({
     type: 'success',
+    title: '操作成功',
     message,
-    placement: 'top-right',
+    position: 'top-right',
+    duration: 2200,
+    showClose: false,
   });
 }
 
