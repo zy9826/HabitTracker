@@ -26,7 +26,7 @@
 
       <el-alert
         v-if="!appStore.privacyUnlocked && appStore.hasPrivacyPassword"
-        title="当前处于隐私模式锁定状态，私密事项不会显示。"
+        title="当前隐私模式处于锁定状态，私密事项不会显示。"
         type="info"
         show-icon
         style="margin-top: 16px;"
@@ -46,8 +46,8 @@
         <el-table-column prop="tagDisplay" label="标签" min-width="180" />
         <el-table-column prop="description" label="描述" min-width="240" />
         <el-table-column prop="statusLabel" label="状态" width="120" />
-        <el-table-column prop="privacy" label="隐私" width="120" />
-        <el-table-column prop="created_at" label="创建时间" width="200" />
+        <el-table-column prop="privacyLabel" label="隐私" width="120" />
+        <el-table-column prop="createdAtLabel" label="创建时间" width="200" />
         <el-table-column label="操作" width="260" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" @click="openEditDialog(row.raw)">编辑</el-button>
@@ -101,12 +101,7 @@
             placeholder="请选择标签"
             style="width: 100%;"
           >
-            <el-option
-              v-for="tag in tags"
-              :key="tag.id"
-              :label="tag.name"
-              :value="tag.id"
-            />
+            <el-option v-for="tag in tags" :key="tag.id" :label="tag.name" :value="tag.id" />
           </el-select>
         </el-form-item>
         <el-form-item label="颜色">
@@ -169,7 +164,7 @@
       <template #header>
         <div>
           <strong>{{ selectedItem?.name || '事项记录' }}</strong>
-          <div style="margin-top: 6px; color: #6c7a90;">查看并管理该事项的历史打卡记录</div>
+          <div style="margin-top: 6px; color: #6c7a90;">查看并管理该事项的历史打卡记录。</div>
         </div>
       </template>
 
@@ -184,10 +179,10 @@
       <el-empty v-if="!historyLoading && historyItemsDisplay.length === 0" description="暂无打卡记录" />
 
       <el-table v-else :data="historyItemsDisplay" stripe v-loading="historyLoading">
-        <el-table-column prop="checkin_at" label="打卡时间" width="190" />
-        <el-table-column prop="duration_minutes" label="时长" width="100" />
-        <el-table-column prop="count_value" label="次数" width="100" />
-        <el-table-column prop="note" label="备注" min-width="180" />
+        <el-table-column prop="checkinAtLabel" label="打卡时间" width="190" />
+        <el-table-column prop="durationLabel" label="时长" width="100" />
+        <el-table-column prop="countLabel" label="次数" width="100" />
+        <el-table-column prop="noteLabel" label="备注" min-width="180" />
         <el-table-column label="操作" width="100">
           <template #default="{ row }">
             <el-button link type="danger" @click="handleDeleteCheckin(row.id)">删除</el-button>
@@ -214,6 +209,7 @@ import {
 } from '../api/items';
 import { fetchTags, type TagItem } from '../api/tags';
 import { useAppStore } from '../stores/app';
+import { formatDateTimeInputValue, formatLocalDateTime, toApiDateTime } from '../utils/datetime';
 
 type DialogMode = 'create' | 'edit';
 
@@ -261,6 +257,14 @@ function getErrorDetail(error: unknown, fallbackMessage: string) {
   return detail || fallbackMessage;
 }
 
+function showTopRightSuccess(message: string) {
+  ElMessage({
+    type: 'success',
+    message,
+    placement: 'top-right',
+  });
+}
+
 const filteredItems = computed(() =>
   items.value
     .filter((item) => {
@@ -272,20 +276,22 @@ const filteredItems = computed(() =>
     .map((item) => ({
       raw: item,
       ...item,
-      privacy: item.is_private ? '私密' : '公开',
+      privacyLabel: item.is_private ? '私密' : '公开',
       statusLabel: item.status === 'archived' ? '已归档' : '活跃',
       tagDisplay: item.tag_names.length ? item.tag_names.join('、') : '-',
-      created_at: new Date(item.created_at).toLocaleString('zh-CN'),
+      description: item.description || '-',
+      category_name: item.category_name || '-',
+      createdAtLabel: formatLocalDateTime(item.created_at),
     })),
 );
 
 const historyItemsDisplay = computed(() =>
   historyItems.value.map((item) => ({
     ...item,
-    checkin_at: new Date(item.checkin_at).toLocaleString('zh-CN'),
-    duration_minutes: item.duration_minutes ?? '-',
-    count_value: item.count_value ?? '-',
-    note: item.note || '-',
+    checkinAtLabel: formatLocalDateTime(item.checkin_at),
+    durationLabel: item.duration_minutes ?? '-',
+    countLabel: item.count_value ?? '-',
+    noteLabel: item.note || '-',
   })),
 );
 
@@ -382,7 +388,7 @@ async function handleSubmitItem() {
 async function handleArchive(item: ItemSummary) {
   try {
     await archiveItem(item.id);
-    ElMessage.success('事项已归档');
+    showTopRightSuccess('事项已归档');
     await loadItems();
   } catch (error) {
     ElMessage.error(getErrorDetail(error, '归档失败，请稍后重试'));
@@ -393,7 +399,7 @@ async function handleArchive(item: ItemSummary) {
 async function handleActivate(item: ItemSummary) {
   try {
     await activateItem(item.id);
-    ElMessage.success('事项已恢复');
+    showTopRightSuccess('事项已恢复');
     await loadItems();
   } catch (error) {
     ElMessage.error(getErrorDetail(error, '恢复失败，请稍后重试'));
@@ -403,7 +409,7 @@ async function handleActivate(item: ItemSummary) {
 
 function openCheckinDialog(item: ItemSummary) {
   selectedItem.value = item;
-  checkinForm.checkin_at = new Date().toISOString().slice(0, 19);
+  checkinForm.checkin_at = formatDateTimeInputValue();
   checkinForm.count_value = undefined;
   checkinForm.duration_minutes = undefined;
   checkinForm.note = '';
@@ -441,13 +447,13 @@ async function handleCreateCheckin() {
   try {
     await createCheckin({
       item_id: selectedItem.value.id,
-      checkin_at: new Date(checkinForm.checkin_at).toISOString(),
+      checkin_at: toApiDateTime(checkinForm.checkin_at),
       count_value: checkinForm.count_value,
       duration_minutes: checkinForm.duration_minutes,
       note: checkinForm.note.trim() || undefined,
     });
     ElMessage.success('打卡已保存');
-    appStore.setSelectedDate(new Date(checkinForm.checkin_at).toISOString().slice(0, 10));
+    appStore.setSelectedDate(checkinForm.checkin_at.slice(0, 10));
     checkinDialogVisible.value = false;
     if (historyDrawerVisible.value && selectedItem.value) {
       await openHistoryDrawer(selectedItem.value);

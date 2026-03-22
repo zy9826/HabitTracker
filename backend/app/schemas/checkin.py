@@ -1,6 +1,8 @@
 from datetime import date, datetime
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, Field
+
+from app.schemas.common import ORMModel, UTCDateTime
 
 
 class CheckinCreate(BaseModel):
@@ -11,12 +13,10 @@ class CheckinCreate(BaseModel):
     note: str | None = Field(default=None, max_length=1000)
 
 
-class CheckinResponse(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
+class CheckinResponse(ORMModel):
     id: int
     item_id: int
-    checkin_at: datetime
+    checkin_at: UTCDateTime
     checkin_date: date
     count_value: int | None = None
     duration_minutes: int | None = None
@@ -33,7 +33,7 @@ class ItemCheckinSummary(BaseModel):
     item_name: str
     category_name: str | None = None
     color: str
-    latest_checkin_at: datetime
+    latest_checkin_at: UTCDateTime
     count_value: int | None = None
     duration_minutes: int | None = None
     note: str | None = None
@@ -66,7 +66,7 @@ class CalendarItemRangeRow(BaseModel):
     checkin_count: int
     total_count_value: int
     total_duration_minutes: int
-    latest_checkin_at: datetime
+    latest_checkin_at: UTCDateTime
     notes: list[str]
 
 

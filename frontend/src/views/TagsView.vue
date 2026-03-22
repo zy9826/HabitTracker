@@ -24,7 +24,7 @@
             </div>
           </template>
         </el-table-column>
-        <el-table-column prop="created_at" label="创建时间" width="200" />
+        <el-table-column prop="createdAtLabel" label="创建时间" width="200" />
         <el-table-column label="操作" width="140">
           <template #default="{ row }">
             <el-button link type="primary" @click="openEditDialog(row.raw)">编辑</el-button>
@@ -56,6 +56,7 @@
 import { ElMessage } from 'element-plus';
 import { computed, onMounted, reactive, ref } from 'vue';
 import { createTag, deleteTag, fetchTags, updateTag, type TagItem } from '../api/tags';
+import { formatLocalDateTime } from '../utils/datetime';
 
 type DialogMode = 'create' | 'edit';
 
@@ -74,7 +75,7 @@ const tableData = computed(() =>
   items.value.map((item) => ({
     raw: item,
     ...item,
-    created_at: new Date(item.created_at).toLocaleString('zh-CN'),
+    createdAtLabel: formatLocalDateTime(item.created_at),
   })),
 );
 
@@ -129,6 +130,7 @@ async function handleSubmit() {
       await updateTag(editingItem.value.id, payload);
       ElMessage.success('标签已更新');
     }
+
     dialogVisible.value = false;
     resetForm();
     await loadTags();

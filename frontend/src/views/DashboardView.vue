@@ -47,10 +47,10 @@
       <el-table v-else :data="todayItems" stripe v-loading="loading">
         <el-table-column prop="item_name" label="事项" min-width="180" />
         <el-table-column prop="category_name" label="分类" width="120" />
-        <el-table-column prop="latest_checkin_at" label="最近打卡时间" width="180" />
-        <el-table-column prop="duration_minutes" label="时长(分钟)" width="120" />
-        <el-table-column prop="count_value" label="次数" width="100" />
-        <el-table-column prop="note" label="备注" min-width="220" />
+        <el-table-column prop="latestCheckinAtLabel" label="最近打卡时间" width="190" />
+        <el-table-column prop="durationLabel" label="时长(分钟)" width="120" />
+        <el-table-column prop="countLabel" label="次数" width="100" />
+        <el-table-column prop="noteLabel" label="备注" min-width="220" />
       </el-table>
     </section>
   </section>
@@ -60,6 +60,7 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import { fetchCalendarDay } from '../api/calendar';
 import { useAppStore } from '../stores/app';
+import { formatLocalDateTime } from '../utils/datetime';
 
 const appStore = useAppStore();
 const selectedDate = ref(appStore.selectedDate);
@@ -93,10 +94,10 @@ const stats = computed(() => [
 const todayItems = computed(() =>
   summary.value.completed_items.map((item) => ({
     ...item,
-    latest_checkin_at: new Date(item.latest_checkin_at).toLocaleString('zh-CN'),
-    duration_minutes: item.duration_minutes ?? '-',
-    count_value: item.count_value ?? '-',
-    note: item.note || '-',
+    latestCheckinAtLabel: formatLocalDateTime(item.latest_checkin_at),
+    durationLabel: item.duration_minutes ?? '-',
+    countLabel: item.count_value ?? '-',
+    noteLabel: item.note || '-',
     category_name: item.category_name || '未分类',
   })),
 );

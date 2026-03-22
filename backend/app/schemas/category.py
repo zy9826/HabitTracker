@@ -1,6 +1,6 @@
-from datetime import datetime
+from pydantic import BaseModel, Field
 
-from pydantic import BaseModel, ConfigDict, Field
+from app.schemas.common import ORMModel, UTCDateTime
 
 
 class CategoryBase(BaseModel):
@@ -17,11 +17,9 @@ class CategoryUpdate(CategoryBase):
     pass
 
 
-class CategoryResponse(CategoryBase):
-    model_config = ConfigDict(from_attributes=True)
-
+class CategoryResponse(ORMModel, CategoryBase):
     id: int
-    created_at: datetime
+    created_at: UTCDateTime
 
 
 class CategoryListResponse(BaseModel):

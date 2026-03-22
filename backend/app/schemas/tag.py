@@ -1,6 +1,6 @@
-from datetime import datetime
+from pydantic import BaseModel, Field
 
-from pydantic import BaseModel, ConfigDict, Field
+from app.schemas.common import ORMModel, UTCDateTime
 
 
 class TagBase(BaseModel):
@@ -16,11 +16,9 @@ class TagUpdate(TagBase):
     pass
 
 
-class TagResponse(TagBase):
-    model_config = ConfigDict(from_attributes=True)
-
+class TagResponse(ORMModel, TagBase):
     id: int
-    created_at: datetime
+    created_at: UTCDateTime
 
 
 class TagListResponse(BaseModel):

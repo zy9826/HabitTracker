@@ -25,7 +25,7 @@
           </template>
         </el-table-column>
         <el-table-column prop="sort_order" label="排序" width="100" />
-        <el-table-column prop="created_at" label="创建时间" width="200" />
+        <el-table-column prop="createdAtLabel" label="创建时间" width="200" />
         <el-table-column label="操作" width="140">
           <template #default="{ row }">
             <el-button link type="primary" @click="openEditDialog(row.raw)">编辑</el-button>
@@ -66,6 +66,7 @@ import {
   updateCategory,
   type CategoryItem,
 } from '../api/categories';
+import { formatLocalDateTime } from '../utils/datetime';
 
 type DialogMode = 'create' | 'edit';
 
@@ -85,7 +86,7 @@ const tableData = computed(() =>
   items.value.map((item) => ({
     raw: item,
     ...item,
-    created_at: new Date(item.created_at).toLocaleString('zh-CN'),
+    createdAtLabel: formatLocalDateTime(item.created_at),
   })),
 );
 
@@ -143,6 +144,7 @@ async function handleSubmit() {
       await updateCategory(editingItem.value.id, payload);
       ElMessage.success('分类已更新');
     }
+
     dialogVisible.value = false;
     resetForm();
     await loadCategories();

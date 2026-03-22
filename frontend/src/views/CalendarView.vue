@@ -3,7 +3,7 @@
     <div class="page-header">
       <div>
         <h1 class="page-title">日历视图</h1>
-        <p class="page-subtitle">默认按日期查看某天完成了哪些事项，也可以切换到事项视角查看当前范围内的完成情况。</p>
+        <p class="page-subtitle">默认按日期查看某天完成了哪些事项，也可以切换到事项视角查看一段时间内的完成情况。</p>
       </div>
       <div class="calendar-toolbar">
         <el-segmented v-model="viewMode" :options="viewOptions" />
@@ -55,10 +55,10 @@
       <el-table v-else :data="dayTableData" stripe v-loading="dateDetailLoading" style="margin-top: 20px;">
         <el-table-column prop="item_name" label="事项" min-width="180" />
         <el-table-column prop="category_name" label="分类" width="120" />
-        <el-table-column prop="latest_checkin_at" label="最近打卡时间" width="180" />
-        <el-table-column prop="duration_minutes" label="时长(分钟)" width="120" />
-        <el-table-column prop="count_value" label="次数" width="100" />
-        <el-table-column prop="note" label="备注" min-width="220" />
+        <el-table-column prop="latestCheckinAtLabel" label="最近打卡时间" width="190" />
+        <el-table-column prop="durationLabel" label="时长(分钟)" width="120" />
+        <el-table-column prop="countLabel" label="次数" width="100" />
+        <el-table-column prop="noteLabel" label="备注" min-width="220" />
       </el-table>
     </section>
 
@@ -75,12 +75,7 @@
           placeholder="请选择事项"
           style="width: 280px;"
         >
-          <el-option
-            v-for="item in selectableItems"
-            :key="item.id"
-            :label="item.name"
-            :value="item.id"
-          />
+          <el-option v-for="item in selectableItems" :key="item.id" :label="item.name" :value="item.id" />
         </el-select>
       </div>
 
@@ -126,10 +121,10 @@
       >
         <el-table-column prop="checkin_date" label="日期" width="140" />
         <el-table-column prop="checkin_count" label="打卡次数" width="100" />
-        <el-table-column prop="total_count_value" label="累计次数值" width="120" />
-        <el-table-column prop="total_duration_minutes" label="累计时长(分钟)" width="140" />
-        <el-table-column prop="latest_checkin_at" label="最近打卡时间" width="180" />
-        <el-table-column prop="notes" label="备注摘要" min-width="220" />
+        <el-table-column prop="totalCountLabel" label="累计次数值" width="120" />
+        <el-table-column prop="totalDurationLabel" label="累计时长(分钟)" width="140" />
+        <el-table-column prop="latestCheckinAtLabel" label="最近打卡时间" width="190" />
+        <el-table-column prop="notesLabel" label="备注摘要" min-width="220" />
       </el-table>
     </section>
   </section>
@@ -152,6 +147,7 @@ import {
 } from '../api/calendar';
 import { fetchItems, type ItemSummary } from '../api/items';
 import { useAppStore } from '../stores/app';
+import { formatLocalDate, formatLocalDateTime } from '../utils/datetime';
 
 type CalendarViewMode = 'dayGridMonth' | 'timeGridWeek' | 'timeGridDay';
 type DisplayMode = 'date' | 'item';
@@ -200,10 +196,10 @@ const visibleRangeLabel = computed(() => {
 const dayTableData = computed(() =>
   (daySummary.value?.completed_items || []).map((item) => ({
     ...item,
-    latest_checkin_at: formatDateTime(item.latest_checkin_at),
-    duration_minutes: item.duration_minutes ?? '-',
-    count_value: item.count_value ?? '-',
-    note: item.note || '-',
+    latestCheckinAtLabel: formatLocalDateTime(item.latest_checkin_at),
+    durationLabel: item.duration_minutes ?? '-',
+    countLabel: item.count_value ?? '-',
+    noteLabel: item.note || '-',
     category_name: item.category_name || '未分类',
   })),
 );
@@ -211,24 +207,32 @@ const dayTableData = computed(() =>
 const itemRangeRows = computed(() =>
   (selectedItemRange.value?.rows || []).map((row) => ({
     ...row,
-    latest_checkin_at: formatDateTime(row.latest_checkin_at),
-    total_count_value: row.total_count_value || '-',
-    total_duration_minutes: row.total_duration_minutes || '-',
-    notes: row.notes.length ? row.notes.join('；') : '-',
+    latestCheckinAtLabel: formatLocalDateTime(row.latest_checkin_at),
+    totalCountLabel: row.total_count_value || '-',
+    totalDurationLabel: row.total_duration_minutes || '-',
+    notesLabel: row.notes.length ? row.notes.join('；') : '-',
   })),
 );
 
 const calendarOptions = computed(() => ({
   plugins: [dayGridPlugin, timeGridPlugin, interactionPlugin],
   initialView: viewMode.value,
+  initialDate: selectedDate.value,
   height: 'auto',
   locale: zhCnLocale,
   events: events.value,
-  headerToolbar: false as false,
+  headerToolbar: {
+    left: 'prev,next today',
+    center: 'title',
+    right: '',
+  },
+  buttonText: {
+    today: '今天',
+  },
   datesSet: (info: CalendarDatesSetArg) => {
     visibleRange.value = {
-      start: formatDate(info.start),
-      end: formatDate(addDays(info.end, -1)),
+      start: formatLocalDate(info.start),
+      end: formatLocalDate(addDays(info.end, -1)),
     };
     void loadCalendarEvents();
     if (displayMode.value === 'item') {
@@ -247,17 +251,6 @@ function addDays(date: Date, days: number) {
   const next = new Date(date);
   next.setDate(next.getDate() + days);
   return next;
-}
-
-function formatDate(date: Date) {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
-
-function formatDateTime(value: string) {
-  return new Date(value).toLocaleString('zh-CN');
 }
 
 function applySelectedDate(date: string) {
@@ -373,6 +366,7 @@ watch(
   async (value) => {
     if (value !== selectedDate.value) {
       selectedDate.value = value;
+      calendarRef.value?.getApi().gotoDate(value);
       if (displayMode.value === 'date') {
         await loadDaySummary();
       }
@@ -415,10 +409,39 @@ onMounted(async () => {
   font-size: 24px;
 }
 
+:deep(.fc .fc-toolbar.fc-header-toolbar) {
+  margin-bottom: 20px;
+}
+
+:deep(.fc .fc-toolbar-title) {
+  font-size: 22px;
+  font-weight: 700;
+  color: #18212f;
+}
+
+:deep(.fc .fc-button-primary) {
+  border-color: #1f8fff;
+  background: #1f8fff;
+}
+
+:deep(.fc .fc-button-primary:disabled) {
+  border-color: #9cc8ff;
+  background: #9cc8ff;
+}
+
 @media (max-width: 960px) {
   .calendar-toolbar {
     width: 100%;
     justify-content: flex-start;
+  }
+
+  :deep(.fc .fc-toolbar) {
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  :deep(.fc .fc-toolbar-title) {
+    font-size: 18px;
   }
 }
 </style>

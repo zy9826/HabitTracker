@@ -1,13 +1,14 @@
 import { defineStore } from 'pinia';
 import { fetchPrivacyStatus } from '../api/privacy';
 import { PRIVACY_TOKEN_STORAGE_KEY } from '../constants/privacy';
+import { formatLocalDate } from '../utils/datetime';
 
 export const useAppStore = defineStore('app', {
   state: () => ({
     privacyUnlocked: Boolean(sessionStorage.getItem(PRIVACY_TOKEN_STORAGE_KEY)),
     privacyToken: sessionStorage.getItem(PRIVACY_TOKEN_STORAGE_KEY) || '',
     hasPrivacyPassword: false,
-    selectedDate: new Date().toISOString().slice(0, 10),
+    selectedDate: formatLocalDate(),
   }),
   actions: {
     resetPrivacyState() {

@@ -1,11 +1,9 @@
-from datetime import datetime
+from pydantic import BaseModel, Field
 
-from pydantic import BaseModel, ConfigDict, Field
+from app.schemas.common import ORMModel, UTCDateTime
 
 
-class ItemSummary(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
+class ItemSummary(ORMModel):
     id: int
     name: str
     description: str | None = None
@@ -16,7 +14,7 @@ class ItemSummary(BaseModel):
     color: str
     is_private: bool
     status: str
-    created_at: datetime
+    created_at: UTCDateTime
 
 
 class ItemCreate(BaseModel):
