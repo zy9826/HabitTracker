@@ -1,6 +1,7 @@
 param(
     [ValidateSet("start", "stop", "status")]
-    [string]$Action = "start"
+    [string]$Action = "start",
+    [switch]$NoBrowser
 )
 
 Set-StrictMode -Version Latest
@@ -17,6 +18,8 @@ $BackendOutLog = Join-Path $BackendPath "backend-dev.out.log"
 $BackendErrLog = Join-Path $BackendPath "backend-dev.err.log"
 $FrontendOutLog = Join-Path $FrontendPath "frontend-dev.out.log"
 $FrontendErrLog = Join-Path $FrontendPath "frontend-dev.err.log"
+$BackendPidFile = Join-Path $BackendPath ".backend-dev.pid"
+$FrontendPidFile = Join-Path $FrontendPath ".frontend-dev.pid"
 $BackendPort = 8000
 $FrontendPort = 5173
 
@@ -29,6 +32,93 @@ function Get-PortProcessId {
         return $null
     }
     return $connection.OwningProcess
+}
+
+function Get-PidFromFile {
+    param([string]$PidFile)
+
+    if (-not (Test-Path $PidFile)) {
+        return $null
+    }
+
+    $raw = (Get-Content $PidFile -ErrorAction SilentlyContinue | Select-Object -First 1)
+    if (-not $raw) {
+        return $null
+    }
+
+    $parsedPid = 0
+    if ([int]::TryParse($raw, [ref]$parsedPid)) {
+        return $parsedPid
+    }
+    return $null
+}
+
+function Set-PidFile {
+    param(
+        [string]$PidFile,
+        [int]$ProcessId
+    )
+
+    "$ProcessId" | Set-Content $PidFile
+}
+
+function Clear-PidFile {
+    param([string]$PidFile)
+
+    if (Test-Path $PidFile) {
+        Remove-Item $PidFile -Force -ErrorAction SilentlyContinue
+    }
+}
+
+function Stop-ProcessIfRunning {
+    param([int]$ProcessId)
+
+    $process = Get-Process -Id $ProcessId -ErrorAction SilentlyContinue
+    if ($null -eq $process) {
+        return $false
+    }
+
+    Stop-Process -Id $ProcessId -Force -ErrorAction Stop
+    return $true
+}
+
+function Stop-ResidualProcess {
+    param(
+        [string]$PidFile,
+        [int]$Port,
+        [string]$Name
+    )
+
+    $portProcessId = Get-PortProcessId -Port $Port
+    if ($portProcessId) {
+        Stop-ProcessIfRunning -ProcessId $portProcessId | Out-Null
+        Write-Host ("Stopped {0} process on port {1}. PID: {2}" -f $Name, $Port, $portProcessId)
+        Clear-PidFile -PidFile $PidFile
+        return
+    }
+
+    $pidFromFile = Get-PidFromFile -PidFile $PidFile
+    if ($pidFromFile -and (Stop-ProcessIfRunning -ProcessId $pidFromFile)) {
+        Write-Host ("Stopped residual {0} process from pid file. PID: {1}" -f $Name, $pidFromFile)
+    }
+    Clear-PidFile -PidFile $PidFile
+}
+
+function Reset-LogFile {
+    param([string]$Path)
+
+    try {
+        if (Test-Path $Path) {
+            Remove-Item $Path -Force -ErrorAction Stop
+        }
+    } catch {
+        $archivePath = "{0}.{1}.bak" -f $Path, (Get-Date -Format "yyyyMMddHHmmss")
+        try {
+            Move-Item $Path $archivePath -Force -ErrorAction Stop
+        } catch {
+            Write-Host ("Could not rotate log file {0}; keeping existing file." -f $Path)
+        }
+    }
 }
 
 function Test-HttpReady {
@@ -98,11 +188,13 @@ function Start-Backend {
     $backendProcessId = Get-PortProcessId -Port $BackendPort
     if ($backendProcessId) {
         Write-Host ("Backend already running. PID: {0}, Port: {1}" -f $backendProcessId, $BackendPort)
+        Set-PidFile -PidFile $BackendPidFile -ProcessId $backendProcessId
         return $backendProcessId
     }
 
-    if (Test-Path $BackendOutLog) { Remove-Item $BackendOutLog }
-    if (Test-Path $BackendErrLog) { Remove-Item $BackendErrLog }
+    Stop-ResidualProcess -PidFile $BackendPidFile -Port $BackendPort -Name "backend"
+    Reset-LogFile -Path $BackendOutLog
+    Reset-LogFile -Path $BackendErrLog
 
     $process = Start-Process `
         -FilePath $BackendPython `
@@ -111,6 +203,8 @@ function Start-Backend {
         -RedirectStandardOutput $BackendOutLog `
         -RedirectStandardError $BackendErrLog `
         -PassThru
+
+    Set-PidFile -PidFile $BackendPidFile -ProcessId $process.Id
 
     if (-not (Test-HttpReady -Url "http://127.0.0.1:$BackendPort/api/v1/health")) {
         $errorLog = ""
@@ -128,11 +222,13 @@ function Start-Frontend {
     $frontendProcessId = Get-PortProcessId -Port $FrontendPort
     if ($frontendProcessId) {
         Write-Host ("Frontend already running. PID: {0}, Port: {1}" -f $frontendProcessId, $FrontendPort)
+        Set-PidFile -PidFile $FrontendPidFile -ProcessId $frontendProcessId
         return $frontendProcessId
     }
 
-    if (Test-Path $FrontendOutLog) { Remove-Item $FrontendOutLog }
-    if (Test-Path $FrontendErrLog) { Remove-Item $FrontendErrLog }
+    Stop-ResidualProcess -PidFile $FrontendPidFile -Port $FrontendPort -Name "frontend"
+    Reset-LogFile -Path $FrontendOutLog
+    Reset-LogFile -Path $FrontendErrLog
 
     $process = Start-Process `
         -FilePath "pnpm.cmd" `
@@ -141,6 +237,8 @@ function Start-Frontend {
         -RedirectStandardOutput $FrontendOutLog `
         -RedirectStandardError $FrontendErrLog `
         -PassThru
+
+    Set-PidFile -PidFile $FrontendPidFile -ProcessId $process.Id
 
     if (-not (Test-HttpReady -Url "http://127.0.0.1:$FrontendPort")) {
         $errorLog = ""
@@ -155,30 +253,49 @@ function Start-Frontend {
 }
 
 function Stop-ServiceByPort {
-    param([int]$Port)
+    param(
+        [int]$Port,
+        [string]$PidFile,
+        [string]$Name
+    )
 
     $processId = Get-PortProcessId -Port $Port
-    if (-not $processId) {
-        Write-Host ("No service running on port {0}" -f $Port)
+    if ($processId) {
+        Stop-Process -Id $processId -Force
+        Write-Host ("Stopped {0} service on port {1}. PID: {2}" -f $Name, $Port, $processId)
+        Clear-PidFile -PidFile $PidFile
         return
     }
 
-    Stop-Process -Id $processId -Force
-    Write-Host ("Stopped service on port {0}. PID: {1}" -f $Port, $processId)
+    $pidFromFile = Get-PidFromFile -PidFile $PidFile
+    if ($pidFromFile -and (Stop-ProcessIfRunning -ProcessId $pidFromFile)) {
+        Write-Host ("Stopped residual {0} service from pid file. PID: {1}" -f $Name, $pidFromFile)
+        Clear-PidFile -PidFile $PidFile
+        return
+    }
+
+    Write-Host ("No service running for {0}" -f $Name)
+    Clear-PidFile -PidFile $PidFile
 }
 
 function Show-Status {
     $backendProcessId = Get-PortProcessId -Port $BackendPort
     $frontendProcessId = Get-PortProcessId -Port $FrontendPort
+    $backendPidFromFile = Get-PidFromFile -PidFile $BackendPidFile
+    $frontendPidFromFile = Get-PidFromFile -PidFile $FrontendPidFile
 
     if ($frontendProcessId) {
         Write-Host ("Frontend: running, PID {0}, http://localhost:{1}" -f $frontendProcessId, $FrontendPort)
+    } elseif ($frontendPidFromFile) {
+        Write-Host ("Frontend: residual process tracked by pid file, PID {0}" -f $frontendPidFromFile)
     } else {
         Write-Host "Frontend: stopped"
     }
 
     if ($backendProcessId) {
         Write-Host ("Backend: running, PID {0}, http://127.0.0.1:{1}" -f $backendProcessId, $BackendPort)
+    } elseif ($backendPidFromFile) {
+        Write-Host ("Backend: residual process tracked by pid file, PID {0}" -f $backendPidFromFile)
     } else {
         Write-Host "Backend: stopped"
     }
@@ -206,11 +323,13 @@ switch ($Action) {
         Write-Host ("  {0}" -f $FrontendOutLog)
         Write-Host ("  {0}" -f $FrontendErrLog)
 
-        Start-Process ("http://localhost:{0}" -f $FrontendPort)
+        if (-not $NoBrowser) {
+            Start-Process ("http://localhost:{0}" -f $FrontendPort)
+        }
     }
     "stop" {
-        Stop-ServiceByPort -Port $FrontendPort
-        Stop-ServiceByPort -Port $BackendPort
+        Stop-ServiceByPort -Port $FrontendPort -PidFile $FrontendPidFile -Name "frontend"
+        Stop-ServiceByPort -Port $BackendPort -PidFile $BackendPidFile -Name "backend"
     }
     "status" {
         Show-Status
