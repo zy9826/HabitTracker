@@ -1,152 +1,153 @@
 # 本地运行与使用说明
 
-## 1. 运行前提
+## 1. 推荐启动方式
 
-本项目当前在本机按以下方式开发：
+在项目根目录直接执行：
 
-- 操作系统：Windows
-- 前端：Node.js + `pnpm`
-- 后端：Python `3.14` + 虚拟环境
-- 本地数据库：SQLite
-
-## 2. 首次安装依赖
-
-前端：
-
-```bash
-cd frontend
-pnpm install
+```powershell
+.\run-dev.cmd
 ```
 
-后端：
+这会自动：
 
-```bash
+- 检查前端依赖目录是否存在
+- 检查后端虚拟环境是否存在
+- 如果 `backend/.env` 缺失则自动生成本地开发配置
+- 启动后端 `FastAPI`
+- 启动前端 `Vite`
+- 自动打开浏览器访问前端首页
+
+## 2. 脚本入口
+
+### 2.1 一键启动
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\dev.ps1 -Action start
+```
+
+### 2.2 查看运行状态
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\dev.ps1 -Action status
+```
+
+### 2.3 停止服务
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\dev.ps1 -Action stop
+```
+
+## 3. 默认访问地址
+
+- 前端：`http://localhost:5173`
+- 后端：`http://127.0.0.1:8000`
+- 健康检查：`http://127.0.0.1:8000/api/v1/health`
+- Swagger 文档：`http://127.0.0.1:8000/docs`
+
+## 4. 手动启动方式
+
+如果你不想用脚本，也可以手动启动。
+
+### 4.1 前端
+
+```powershell
+cd frontend
+pnpm install
+pnpm dev --host 0.0.0.0 --port 5173
+```
+
+### 4.2 后端
+
+```powershell
+cd backend
+python -m venv .venv
+.\.venv\Scripts\activate
+pip install -r requirements.txt
+uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+```
+
+## 5. 日志文件
+
+脚本启动后会把日志写到以下位置：
+
+- [backend-dev.out.log](/d:/projects/web/backend/backend-dev.out.log)
+- [backend-dev.err.log](/d:/projects/web/backend/backend-dev.err.log)
+- [frontend-dev.out.log](/d:/projects/web/frontend/frontend-dev.out.log)
+- [frontend-dev.err.log](/d:/projects/web/frontend/frontend-dev.err.log)
+
+查看日志示例：
+
+```powershell
+Get-Content .\backend\backend-dev.err.log -Tail 50
+Get-Content .\frontend\frontend-dev.out.log -Tail 50
+```
+
+## 6. 首次准备
+
+如果脚本提示缺少环境，请先准备：
+
+### 6.1 后端依赖
+
+```powershell
 cd backend
 python -m venv .venv
 .\.venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
-## 3. 本地启动
+### 6.2 前端依赖
 
-### 3.1 启动后端
-
-```bash
-cd backend
-.\.venv\Scripts\activate
-uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
-```
-
-后端启动后可访问：
-
-- 健康检查：`http://127.0.0.1:8000/api/v1/health`
-- Swagger 文档：`http://127.0.0.1:8000/docs`
-
-### 3.2 启动前端
-
-```bash
+```powershell
 cd frontend
-pnpm dev --host 0.0.0.0 --port 5173
-```
-
-前端启动后可访问：
-
-- `http://127.0.0.1:5173`
-- 或 `http://localhost:5173`
-
-## 4. 当前这台机器上的运行状态
-
-本次已经帮你启动成功：
-
-- 前端：`http://localhost:5173`
-- 后端：`http://127.0.0.1:8000`
-
-健康检查已验证通过：
-
-```text
-GET /api/v1/health
-{"status":"ok","environment":"local"}
-```
-
-## 5. 日志位置
-
-为了便于排查，本次启动日志已写入：
-
-- 后端标准输出：`backend/backend-dev.out.log`
-- 后端错误输出：`backend/backend-dev.err.log`
-- 前端标准输出：`frontend/frontend-dev.out.log`
-- 前端错误输出：`frontend/frontend-dev.err.log`
-
-查看日志示例：
-
-```bash
-Get-Content backend/backend-dev.err.log -Tail 50
-Get-Content frontend/frontend-dev.out.log -Tail 50
-```
-
-## 6. 停止服务
-
-如果你是手动在终端前台启动，直接 `Ctrl + C` 即可。
-
-如果是像我这次这样在后台启动，可以按端口结束进程：
-
-```bash
-Stop-Process -Id (Get-NetTCPConnection -LocalPort 8000).OwningProcess
-Stop-Process -Id (Get-NetTCPConnection -LocalPort 5173).OwningProcess
+pnpm install
 ```
 
 ## 7. 基本使用流程
 
 ### 7.1 注册并登录
 
-1. 打开前端页面。
-2. 在登录页切换到“注册”。
-3. 输入用户名、密码，邮箱可选。
+1. 打开前端首页。
+2. 切换到“注册”标签。
+3. 输入用户名和密码，邮箱可选。
 4. 注册成功后会自动进入系统。
 
 ### 7.2 创建分类和标签
 
-1. 进入“分类”页面，可创建事项分类。
-2. 进入“标签”页面，可创建多个标签。
+1. 进入“分类”页面创建分类。
+2. 进入“标签”页面创建标签。
 
 ### 7.3 创建事项
 
 1. 进入“事项”页面。
 2. 点击“新建事项”。
-3. 填写名称，可选分类、多个标签、颜色、描述。
-4. 如果要创建私密事项，先到“设置”里设置隐私密码并解锁隐私模式。
+3. 填写名称，可选分类、多个标签、颜色和描述。
+4. 如果要创建私密事项，先去“设置”页设置并解锁隐私密码。
 
 ### 7.4 打卡
 
-1. 在事项列表中点击“打卡”。
+1. 在事项列表点击“打卡”。
 2. 打卡时间必填。
 3. 次数、时长、备注均为可选。
 
 ### 7.5 查看日历
 
 1. 进入“日历”页面。
-2. 默认按日期查看某一天完成了哪些事项。
-3. 可切换到事项视角，查看某个事项在当前日/周/月范围内的完成情况。
+2. 默认按日期查看某天完成了哪些事项。
+3. 也可以切到事项视角查看某个事项在当前范围内的完成情况。
 
-### 7.6 隐私模式
+## 8. 开发验证命令
 
-1. 进入“设置”页面设置隐私密码。
-2. 输入隐私密码解锁后，本次登录会话内可查看私密事项。
-3. 锁定或退出登录后，需要重新解锁。
+### 8.1 前端
 
-## 8. 常用开发命令
-
-前端检查：
-
-```bash
+```powershell
 cd frontend
 pnpm typecheck
 pnpm build
 ```
 
-后端检查：
+### 8.2 后端
 
-```bash
+```powershell
 cd backend
 .\.venv\Scripts\python.exe -m compileall app
 .\.venv\Scripts\python.exe -m pytest -q
@@ -156,24 +157,24 @@ cd backend
 
 ### 9.1 前端打不开
 
-先确认 Vite 是否仍在运行：
+先看服务状态：
 
-```bash
-Get-NetTCPConnection -LocalPort 5173
+```powershell
+powershell -ExecutionPolicy Bypass -File .\dev.ps1 -Action status
 ```
 
 ### 9.2 后端接口报错
 
 先看后端错误日志：
 
-```bash
-Get-Content backend/backend-dev.err.log -Tail 100
+```powershell
+Get-Content .\backend\backend-dev.err.log -Tail 100
 ```
 
 ### 9.3 私密事项不显示
 
-这通常是正常行为，请确认：
+请确认：
 
-- 是否已经设置隐私密码
-- 是否在当前登录会话里完成了解锁
+- 是否已设置隐私密码
+- 是否在当前登录会话中完成了解锁
 - 是否已经退出登录导致隐私会话失效
