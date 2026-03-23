@@ -40,9 +40,14 @@ def get_bearer_token(authorization: Annotated[str | None, Header()] = None) -> s
     return token
 
 
-def _apply_auth_context(user: User, personal_access_token: PersonalAccessToken | None) -> User:
+def _apply_auth_context(
+    user: User,
+    personal_access_token: PersonalAccessToken | None,
+    auth_kind: str,
+) -> User:
     setattr(user, "_personal_access_token", personal_access_token)
     setattr(user, "_can_access_private_items", bool(personal_access_token and personal_access_token.can_access_private_items))
+    setattr(user, "_auth_kind", auth_kind)
     return user
 
 
@@ -66,7 +71,7 @@ def _resolve_user_from_personal_access_token(token: str, db: Session) -> User | 
     personal_access_token.last_used_at = datetime.now(UTC)
     db.commit()
     db.refresh(personal_access_token)
-    return _apply_auth_context(user, personal_access_token)
+    return _apply_auth_context(user, personal_access_token, "personal_access_token")
 
 
 def current_user_dependency(
@@ -81,7 +86,7 @@ def current_user_dependency(
         user = db.get(User, user_id)
         if user is None:
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="用户不存在")
-        return _apply_auth_context(user, None)
+        return _apply_auth_context(user, None, "session")
     except HTTPException:
         raise
     except (JWTError, KeyError, ValueError):
@@ -92,6 +97,22 @@ def current_user_dependency(
 
 
 CurrentUser = Annotated[User, Depends(current_user_dependency)]
+
+
+def is_personal_access_token_auth(current_user: User) -> bool:
+    return getattr(current_user, "_auth_kind", "") == "personal_access_token"
+
+
+def session_user_dependency(current_user: CurrentUser) -> User:
+    if is_personal_access_token_auth(current_user):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="个人访问令牌不允许执行此操作",
+        )
+    return current_user
+
+
+SessionUser = Annotated[User, Depends(session_user_dependency)]
 
 
 def get_privacy_token(x_privacy_token: Annotated[str | None, Header()] = None) -> str | None:
@@ -119,7 +140,7 @@ def read_current_user(current_user: CurrentUser) -> UserResponse:
 @router.put("/me/privacy-password", status_code=status.HTTP_204_NO_CONTENT)
 def update_privacy_password(
     payload: PrivacyPasswordUpdateRequest,
-    current_user: CurrentUser,
+    current_user: SessionUser,
     db: Session = Depends(get_db),
 ) -> None:
     if current_user.privacy_password_hash:
@@ -134,7 +155,7 @@ def update_privacy_password(
 
 @router.get("/me/access-tokens", response_model=AccessTokenListResponse)
 def list_access_tokens(
-    current_user: CurrentUser,
+    current_user: SessionUser,
     db: Session = Depends(get_db),
 ) -> AccessTokenListResponse:
     tokens = db.scalars(
@@ -152,7 +173,7 @@ def list_access_tokens(
 @router.post("/me/access-tokens", response_model=AccessTokenCreateResponse, status_code=status.HTTP_201_CREATED)
 def create_access_token_for_user(
     payload: AccessTokenCreateRequest,
-    current_user: CurrentUser,
+    current_user: SessionUser,
     db: Session = Depends(get_db),
 ) -> AccessTokenCreateResponse:
     raw_token = create_personal_access_token()
@@ -181,7 +202,7 @@ def create_access_token_for_user(
 @router.delete("/me/access-tokens/{token_id}", status_code=status.HTTP_204_NO_CONTENT)
 def revoke_access_token(
     token_id: int,
-    current_user: CurrentUser,
+    current_user: SessionUser,
     db: Session = Depends(get_db),
 ) -> None:
     token = db.scalar(

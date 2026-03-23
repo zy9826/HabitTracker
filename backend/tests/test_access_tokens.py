@@ -81,6 +81,16 @@ def test_personal_access_tokens_support_external_api_access(client: TestClient) 
     public_pat = public_token_response.json()["token"]
     public_pat_headers = {"Authorization": f"Bearer {public_pat}"}
 
+    blocked_token_creation_response = client.post(
+        "/api/v1/users/me/access-tokens",
+        json={
+            "name": "blocked-script",
+            "can_access_private_items": True,
+        },
+        headers=public_pat_headers,
+    )
+    assert blocked_token_creation_response.status_code == 403
+
     private_token_response = client.post(
         "/api/v1/users/me/access-tokens",
         json={
@@ -93,6 +103,13 @@ def test_personal_access_tokens_support_external_api_access(client: TestClient) 
     assert private_token_response.status_code == 201
     private_pat = private_token_response.json()["token"]
     private_pat_headers = {"Authorization": f"Bearer {private_pat}"}
+
+    blocked_privacy_unlock_response = client.post(
+        "/api/v1/privacy/unlock",
+        json={"privacy_password": "privacy123"},
+        headers=public_pat_headers,
+    )
+    assert blocked_privacy_unlock_response.status_code == 403
 
     me_response = client.get("/api/v1/users/me", headers=public_pat_headers)
     assert me_response.status_code == 200

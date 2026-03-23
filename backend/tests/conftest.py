@@ -4,14 +4,17 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.core.database import Base, engine
+from app.core.rate_limit import rate_limiter
 from app.main import app
 
 
 @pytest.fixture(autouse=True)
 def reset_database() -> Generator[None, None, None]:
+    rate_limiter.reset_all()
     Base.metadata.drop_all(bind=engine)
     Base.metadata.create_all(bind=engine)
     yield
+    rate_limiter.reset_all()
     Base.metadata.drop_all(bind=engine)
 
 

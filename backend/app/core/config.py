@@ -28,6 +28,10 @@ class Settings(BaseSettings):
 
     jwt_secret_key: str = "replace-with-a-strong-secret"
     jwt_access_token_expire_minutes: int = 30
+    login_rate_limit_max_attempts: int = 5
+    login_rate_limit_window_seconds: int = 300
+    privacy_unlock_rate_limit_max_attempts: int = 5
+    privacy_unlock_rate_limit_window_seconds: int = 300
 
 
 @lru_cache
