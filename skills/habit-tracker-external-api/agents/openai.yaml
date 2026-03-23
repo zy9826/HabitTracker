@@ -1,0 +1,7 @@
+interface:
+  display_name: "Habit Tracker API"
+  short_description: "Generate PAT-based API calls and client integrations."
+  default_prompt: "Use $habit-tracker-external-api to generate or explain a PAT-based integration for the Habit Tracker external API."
+
+policy:
+  allow_implicit_invocation: true
