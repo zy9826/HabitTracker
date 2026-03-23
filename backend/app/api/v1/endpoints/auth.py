@@ -15,7 +15,7 @@ router = APIRouter()
 
 def _build_login_rate_limit_key(request: Request, username: str) -> str:
     client_host = request.client.host if request.client else "unknown"
-    return f"login:{client_host}:{username.strip().lower()}"
+    return f"login:{client_host}:{username.strip()}"
 
 
 def _enforce_login_rate_limit(request: Request, username: str) -> str:

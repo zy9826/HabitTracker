@@ -1,7 +1,9 @@
 from fastapi import APIRouter, Depends, HTTPException, Request, status
+from sqlalchemy.orm import Session
 
 from app.api.v1.endpoints.users import SessionUser, get_privacy_token, is_privacy_unlocked
 from app.core.config import settings
+from app.core.database import get_db
 from app.core.rate_limit import rate_limiter
 from app.core.security import create_privacy_token, verify_password
 from app.schemas.privacy import (
@@ -57,10 +59,14 @@ def unlock_privacy(
 
     return PrivacyUnlockResponse(
         privacy_unlocked=True,
-        privacy_token=create_privacy_token(str(current_user.id)),
+        privacy_token=create_privacy_token(str(current_user.id), current_user.privacy_token_version),
     )
 
 
 @router.post("/lock", status_code=status.HTTP_204_NO_CONTENT)
-def lock_privacy(current_user: SessionUser) -> None:
-    _ = current_user
+def lock_privacy(
+    current_user: SessionUser,
+    db: Session = Depends(get_db),
+) -> None:
+    current_user.privacy_token_version += 1
+    db.commit()

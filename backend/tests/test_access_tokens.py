@@ -98,7 +98,7 @@ def test_personal_access_tokens_support_external_api_access(client: TestClient) 
             "can_access_private_items": True,
             "note": "full access",
         },
-        headers=headers,
+        headers=unlocked_headers,
     )
     assert private_token_response.status_code == 201
     private_pat = private_token_response.json()["token"]

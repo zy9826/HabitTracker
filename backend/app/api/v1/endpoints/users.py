@@ -127,7 +127,11 @@ def is_privacy_unlocked(current_user: User, privacy_token: str | None) -> bool:
 
     try:
         payload = decode_privacy_token(privacy_token)
-        return payload.get("kind") == "privacy" and int(payload["sub"]) == current_user.id
+        return (
+            payload.get("kind") == "privacy"
+            and int(payload["sub"]) == current_user.id
+            and int(payload["privacy_token_version"]) == current_user.privacy_token_version
+        )
     except (JWTError, KeyError, ValueError):
         return False
 
@@ -150,6 +154,7 @@ def update_privacy_password(
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="旧隐私密码错误")
 
     current_user.privacy_password_hash = hash_password(payload.new_privacy_password)
+    current_user.privacy_token_version += 1
     db.commit()
 
 
@@ -174,8 +179,15 @@ def list_access_tokens(
 def create_access_token_for_user(
     payload: AccessTokenCreateRequest,
     current_user: SessionUser,
+    privacy_token: str | None = Depends(get_privacy_token),
     db: Session = Depends(get_db),
 ) -> AccessTokenCreateResponse:
+    if payload.can_access_private_items:
+        if not current_user.privacy_password_hash:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="请先设置隐私密码")
+        if not is_privacy_unlocked(current_user, privacy_token):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="请先解锁隐私模式")
+
     raw_token = create_personal_access_token()
     personal_access_token = PersonalAccessToken(
         user_id=current_user.id,

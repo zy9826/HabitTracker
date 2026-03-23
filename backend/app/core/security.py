@@ -55,11 +55,12 @@ def decode_access_token(token: str) -> dict:
     return jwt.decode(token, settings.jwt_secret_key, algorithms=[ALGORITHM])
 
 
-def create_privacy_token(subject: str) -> str:
+def create_privacy_token(subject: str, token_version: int) -> str:
     expires_at = datetime.now(UTC) + timedelta(minutes=settings.jwt_access_token_expire_minutes)
     payload = {
         "sub": subject,
         "kind": "privacy",
+        "privacy_token_version": token_version,
         "exp": expires_at,
     }
     return jwt.encode(payload, settings.jwt_secret_key, algorithm=ALGORITHM)

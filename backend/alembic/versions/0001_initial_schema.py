@@ -24,6 +24,7 @@ def upgrade() -> None:
         sa.Column("email", sa.String(length=100), nullable=True),
         sa.Column("password_hash", sa.String(length=255), nullable=False),
         sa.Column("privacy_password_hash", sa.String(length=255), nullable=True),
+        sa.Column("privacy_token_version", sa.Integer(), nullable=False, server_default="0"),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
         sa.UniqueConstraint("email", name="uq_users_email"),
