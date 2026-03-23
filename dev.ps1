@@ -11,6 +11,7 @@ $ProjectRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 $BackendPath = Join-Path $ProjectRoot "backend"
 $FrontendPath = Join-Path $ProjectRoot "frontend"
 $BackendPython = Join-Path $BackendPath ".venv\Scripts\python.exe"
+$BackendAlembicIni = Join-Path $BackendPath "alembic.ini"
 $BackendEnv = Join-Path $BackendPath ".env"
 $BackendEnvExample = Join-Path $BackendPath ".env.example"
 $FrontendNodeModules = Join-Path $FrontendPath "node_modules"
@@ -179,8 +180,26 @@ function Assert-Prerequisites {
         throw ("Backend venv not found: {0}" -f $BackendPython)
     }
 
+    if (-not (Test-Path $BackendAlembicIni)) {
+        throw ("Backend Alembic config not found: {0}" -f $BackendAlembicIni)
+    }
+
     if (-not (Test-Path $FrontendNodeModules)) {
         throw ("Frontend node_modules not found: {0}. Run `pnpm install` in frontend first." -f $FrontendNodeModules)
+    }
+}
+
+function Invoke-BackendMigrations {
+    Push-Location $BackendPath
+    try {
+        $migrationOutput = & $BackendPython -m alembic upgrade head 2>&1
+        if ($LASTEXITCODE -ne 0) {
+            $message = if ($migrationOutput) { $migrationOutput | Out-String } else { "Unknown migration error." }
+            throw ("Backend migrations failed.`n{0}" -f $message)
+        }
+        Write-Host "Backend migrations applied."
+    } finally {
+        Pop-Location
     }
 }
 
@@ -305,6 +324,7 @@ switch ($Action) {
     "start" {
         Assert-Prerequisites
         Ensure-BackendEnv
+        Invoke-BackendMigrations
 
         $backendProcessId = Start-Backend
         $frontendProcessId = Start-Frontend
