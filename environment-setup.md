@@ -15,12 +15,14 @@
 
 ## 3. 技术环境总览
 
-根据当前方案，项目运行环境如下：
+根据当前方案，项目运行环境最低要求如下：
 
-- 前端：`Vue 3`、`TypeScript`、`Vite`、`Node.js 22 LTS`
-- 后端：`Python 3.12`
-- 数据库：`PostgreSQL 16`
-- 缓存与会话：`Redis 7`
+> 说明：本文中带版本号的环境要求，默认表示“最低支持版本”。如无特殊约束，建议优先使用当前稳定 LTS 或本文示例版本，以降低依赖兼容风险。
+
+- 前端：`Vue 3`、`TypeScript`、`Vite`、`Node.js 22 LTS+`
+- 后端：`Python 3.12+`
+- 数据库：`PostgreSQL 16+`
+- 缓存与会话：`Redis 7+`
 - 反向代理：`Nginx`
 - 容器编排：`Docker`、`Docker Compose`
 
@@ -49,12 +51,12 @@
 
 ## 5.2 必装软件清单
 
-开发人员本地建议安装以下软件：
+开发人员本地建议安装以下满足最低版本要求的软件：
 
 - `Git`
-- `Node.js 22 LTS`
-- `pnpm 9` 或 `npm 10`
-- `Python 3.12`
+- `Node.js 22 LTS` 或更高版本
+- `pnpm 9+` 或 `npm 10+`
+- `Python 3.12+`
 - `Docker Desktop` 或 `Docker Engine + Docker Compose`
 - `VS Code`
 
@@ -82,9 +84,9 @@ sudo apt install -y git
 git --version
 ```
 
-## 5.4 Node.js 安装
+## 5.4 Node.js 安装（最低 22 LTS）
 
-建议安装 `Node.js 22 LTS`，避免前端依赖版本不一致。
+最低要求为 `Node.js 22 LTS`。为降低前端依赖版本差异风险，建议优先使用 `22 LTS` 或更高的稳定 LTS 版本。
 
 ### Windows
 
@@ -99,7 +101,7 @@ npm -v
 
 ### Ubuntu
 
-建议使用 `nvm` 安装：
+如需安装推荐基线版本，可使用 `nvm` 安装：
 
 ```bash
 curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.39.7/install.sh | bash
@@ -112,16 +114,18 @@ npm -v
 
 ## 5.5 pnpm 安装
 
-推荐使用 `pnpm` 作为前端包管理器。
+推荐使用 `pnpm` 作为前端包管理器，最低建议版本为 `pnpm 9`。
 
 ```bash
 npm install -g pnpm
 pnpm -v
 ```
 
-如果团队最终统一使用 `npm`，也可以不安装 `pnpm`，但建议尽量统一一种工具。
+如果团队最终统一使用 `npm`，也可以不安装 `pnpm`，但建议 `npm` 版本不低于 `10`，并尽量统一一种工具。需要注意，当前仓库的日常启动脚本默认调用 `pnpm`。
 
-## 5.6 Python 3.12 安装
+## 5.6 Python 安装（最低 3.12）
+
+最低要求为 `Python 3.12`。为降低依赖兼容风险，建议优先使用 `3.12` 或更高的稳定版本。
 
 ### Windows
 
@@ -138,6 +142,8 @@ pip --version
 ```
 
 ### Ubuntu
+
+如需安装推荐基线版本，可执行：
 
 ```bash
 sudo apt update
@@ -381,7 +387,7 @@ deploy/
 
 第一期生产环境建议：
 
-- 操作系统：`Ubuntu 24.04 LTS`
+- 操作系统：`Ubuntu 24.04 LTS` 或更高版本
 - CPU：至少 2 核，推荐 4 核
 - 内存：至少 4 GB，推荐 8 GB
 - 磁盘：至少 50 GB SSD
