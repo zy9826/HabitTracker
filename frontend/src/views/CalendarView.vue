@@ -267,6 +267,7 @@ import { useAppStore } from '../stores/app';
 import {
   formatLocalDate,
   formatLocalDateTime,
+  formatDateTimeInputValueForDate,
   toApiDateTime,
 } from '../utils/datetime';
 
@@ -642,7 +643,7 @@ async function refreshCalendarData() {
 
 function openQuickCheckinDialog(item: ItemSummary) {
   quickCheckinItem.value = item;
-  quickCheckinForm.checkin_at = `${selectedDate.value}T08:00:00`;
+  quickCheckinForm.checkin_at = formatDateTimeInputValueForDate(selectedDate.value);
   quickCheckinForm.count_value = undefined;
   quickCheckinForm.duration_minutes = undefined;
   quickCheckinForm.note = '';

@@ -32,6 +32,12 @@ export function formatDateTimeInputValue(value: string | Date = new Date()) {
   return `${formatLocalDate(date)}T${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
 }
 
+export function formatDateTimeInputValueForDate(dateValue: string, timeSource: Date = new Date()) {
+  const date = buildDateFromParts(dateValue);
+  date.setHours(timeSource.getHours(), timeSource.getMinutes(), timeSource.getSeconds(), 0);
+  return formatDateTimeInputValue(date);
+}
+
 function formatTimezoneOffset(date: Date) {
   const totalMinutes = -date.getTimezoneOffset();
   const sign = totalMinutes >= 0 ? '+' : '-';
