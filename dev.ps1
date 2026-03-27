@@ -192,9 +192,30 @@ function Assert-Prerequisites {
 function Invoke-BackendMigrations {
     Push-Location $BackendPath
     try {
-        $migrationOutput = & $BackendPython -m alembic upgrade head 2>&1
-        if ($LASTEXITCODE -ne 0) {
-            $message = if ($migrationOutput) { $migrationOutput | Out-String } else { "Unknown migration error." }
+        $migrationOutFile = Join-Path $BackendPath ".alembic-upgrade.out.log"
+        $migrationErrFile = Join-Path $BackendPath ".alembic-upgrade.err.log"
+
+        Remove-Item $migrationOutFile -Force -ErrorAction SilentlyContinue
+        Remove-Item $migrationErrFile -Force -ErrorAction SilentlyContinue
+
+        $migrationProcess = Start-Process `
+            -FilePath $BackendPython `
+            -ArgumentList "-m", "alembic", "upgrade", "head" `
+            -WorkingDirectory $BackendPath `
+            -RedirectStandardOutput $migrationOutFile `
+            -RedirectStandardError $migrationErrFile `
+            -PassThru `
+            -Wait
+
+        if ($migrationProcess.ExitCode -ne 0) {
+            $outputParts = @()
+            if (Test-Path $migrationOutFile) {
+                $outputParts += Get-Content $migrationOutFile -Raw
+            }
+            if (Test-Path $migrationErrFile) {
+                $outputParts += Get-Content $migrationErrFile -Raw
+            }
+            $message = if ($outputParts.Count -gt 0) { ($outputParts -join "`n").Trim() } else { "Unknown migration error." }
             throw ("Backend migrations failed.`n{0}" -f $message)
         }
         Write-Host "Backend migrations applied."
