@@ -163,12 +163,15 @@ def create_item(
         is_private=payload.is_private,
         status="active",
     )
-    db.add(item)
-    db.commit()
-    db.refresh(item)
+    try:
+        db.add(item)
+        db.flush()
+        _replace_item_tags(db, item.id, tags)
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
 
-    _replace_item_tags(db, item.id, tags)
-    db.commit()
     db.refresh(item)
     return _serialize_item(db, item)
 
