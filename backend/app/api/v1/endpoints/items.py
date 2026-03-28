@@ -1,3 +1,5 @@
+from collections import defaultdict
+
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -11,6 +13,9 @@ from app.models.tag import Tag
 from app.schemas.item import ItemCreate, ItemListResponse, ItemSummary, ItemUpdate
 
 router = APIRouter()
+
+
+type ItemTagRelations = dict[int, list[tuple[int, str]]]
 
 
 def _resolve_category(
@@ -65,12 +70,33 @@ def _ensure_item_visible(item: HabitItem, privacy_unlocked: bool) -> None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="事项不存在")
 
 
-def _serialize_item(db: Session, item: HabitItem) -> ItemSummary:
-    relations = db.execute(
-        select(HabitItemTag.tag_id, Tag.name)
+def _load_item_tag_relations(db: Session, item_ids: list[int]) -> ItemTagRelations:
+    if not item_ids:
+        return {}
+
+    relation_rows = db.execute(
+        select(HabitItemTag.item_id, HabitItemTag.tag_id, Tag.name)
         .join(Tag, Tag.id == HabitItemTag.tag_id)
-        .where(HabitItemTag.item_id == item.id)
+        .where(HabitItemTag.item_id.in_(item_ids))
+        .order_by(HabitItemTag.item_id, HabitItemTag.tag_id)
     ).all()
+
+    relations_by_item_id: ItemTagRelations = defaultdict(list)
+    for row in relation_rows:
+        relations_by_item_id[row.item_id].append((row.tag_id, row.name))
+
+    return dict(relations_by_item_id)
+
+
+def _serialize_item(
+    db: Session,
+    item: HabitItem,
+    preloaded_relations: ItemTagRelations | None = None,
+) -> ItemSummary:
+    if preloaded_relations is None:
+        relations = _load_item_tag_relations(db, [item.id]).get(item.id, [])
+    else:
+        relations = preloaded_relations.get(item.id, [])
 
     return ItemSummary(
         id=item.id,
@@ -78,8 +104,8 @@ def _serialize_item(db: Session, item: HabitItem) -> ItemSummary:
         description=item.description,
         category_id=item.category_id,
         category_name=item.category_name,
-        tag_ids=[row.tag_id for row in relations],
-        tag_names=[row.name for row in relations],
+        tag_ids=[tag_id for tag_id, _ in relations],
+        tag_names=[tag_name for _, tag_name in relations],
         color=item.color,
         is_private=item.is_private,
         status=item.status,
@@ -106,7 +132,8 @@ def list_items(
         .order_by(HabitItem.created_at.desc())
     ).all()
     visible_items = [item for item in items if privacy_unlocked or not item.is_private]
-    summaries = [_serialize_item(db, item) for item in visible_items]
+    item_tag_relations = _load_item_tag_relations(db, [item.id for item in visible_items])
+    summaries = [_serialize_item(db, item, item_tag_relations) for item in visible_items]
     return ItemListResponse(items=summaries, total=len(summaries))
 
 
