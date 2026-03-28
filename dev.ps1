@@ -324,6 +324,16 @@ function Show-Status {
     $backendPidFromFile = Get-PidFromFile -PidFile $BackendPidFile
     $frontendPidFromFile = Get-PidFromFile -PidFile $FrontendPidFile
 
+    if ($backendPidFromFile -and -not (Get-Process -Id $backendPidFromFile -ErrorAction SilentlyContinue)) {
+        Clear-PidFile -PidFile $BackendPidFile
+        $backendPidFromFile = $null
+    }
+
+    if ($frontendPidFromFile -and -not (Get-Process -Id $frontendPidFromFile -ErrorAction SilentlyContinue)) {
+        Clear-PidFile -PidFile $FrontendPidFile
+        $frontendPidFromFile = $null
+    }
+
     if ($frontendProcessId) {
         Write-Host ("Frontend: running, PID {0}, http://localhost:{1}" -f $frontendProcessId, $FrontendPort)
     } elseif ($frontendPidFromFile) {
