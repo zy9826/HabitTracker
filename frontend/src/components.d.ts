@@ -12,6 +12,9 @@ export {}
 declare module 'vue' {
   export interface GlobalComponents {
     AppShell: typeof import('./components/layout/AppShell.vue')['default']
+    CalendarDateSection: typeof import('./components/calendar/CalendarDateSection.vue')['default']
+    CalendarItemSection: typeof import('./components/calendar/CalendarItemSection.vue')['default']
+    CalendarSidebar: typeof import('./components/calendar/CalendarSidebar.vue')['default']
     ElAlert: typeof import('element-plus/es')['ElAlert']
     ElButton: typeof import('element-plus/es')['ElButton']
     ElCheckbox: typeof import('element-plus/es')['ElCheckbox']
@@ -33,6 +36,7 @@ declare module 'vue' {
     ElTabPane: typeof import('element-plus/es')['ElTabPane']
     ElTabs: typeof import('element-plus/es')['ElTabs']
     ElTag: typeof import('element-plus/es')['ElTag']
+    QuickCheckinDialog: typeof import('./components/calendar/QuickCheckinDialog.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']
     RouterView: typeof import('vue-router')['RouterView']
   }

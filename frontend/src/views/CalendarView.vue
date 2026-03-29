@@ -23,224 +23,49 @@
         <FullCalendar ref="calendarRef" :options="calendarOptions" />
       </div>
 
-      <aside class="calendar-sidebar">
-        <div class="sidebar-card">
-          <div class="sidebar-header">
-            <div>
-              <h3 class="sidebar-title">快捷打卡</h3>
-              <p class="sidebar-subtitle">当前选中日期：{{ selectedDate }}</p>
-            </div>
-            <div class="sidebar-actions">
-              <el-button link type="primary" @click="toggleAllVisible(true)">全部显示</el-button>
-              <el-button link @click="expandAllCategories">全部展开</el-button>
-              <el-button link @click="collapseAllCategories">全部折叠</el-button>
-            </div>
-          </div>
-
-          <el-empty
-            v-if="categoryTree.length === 0"
-            description="暂无可展示的活跃事项"
-            :image-size="84"
-          />
-
-          <div v-else class="category-tree">
-            <section
-              v-for="group in categoryTree"
-              :key="group.key"
-              class="category-group"
-            >
-              <div class="category-row">
-                <el-checkbox
-                  :model-value="group.checked"
-                  :indeterminate="group.indeterminate"
-                  @change="toggleCategoryVisible(group, $event)"
-                >
-                  <span class="category-name">{{ group.label }}</span>
-                </el-checkbox>
-                <div class="category-meta">
-                  <span class="category-count">{{ group.items.length }} 项</span>
-                  <el-button link type="primary" @click="toggleCategoryCollapsed(group.key)">
-                    {{ isCategoryCollapsed(group.key) ? '展开' : '折叠' }}
-                  </el-button>
-                </div>
-              </div>
-
-              <div v-show="!isCategoryCollapsed(group.key)" class="item-list">
-                <div
-                  v-for="item in group.items"
-                  :key="item.id"
-                  class="item-row"
-                >
-                  <div class="item-main">
-                    <el-checkbox
-                      :model-value="isItemVisible(item.id)"
-                      @change="toggleItemVisible(item.id, $event)"
-                    />
-                    <button class="item-link" type="button" @click="focusItem(item.id)">
-                      <span class="item-color" :style="{ backgroundColor: item.color }" />
-                      <span class="item-name">{{ item.name }}</span>
-                    </button>
-                  </div>
-                  <el-button
-                    size="small"
-                    type="primary"
-                    plain
-                    @click="openQuickCheckinDialog(item)"
-                  >
-                    打卡
-                  </el-button>
-                </div>
-              </div>
-            </section>
-          </div>
-        </div>
-      </aside>
+      <CalendarSidebar
+        :selected-date="selectedDate"
+        :category-tree="categoryTree"
+        :visible-item-ids="visibleItemIds"
+        :collapsed-category-keys="collapsedCategoryKeys"
+        @toggle-all-visible="toggleAllVisible"
+        @expand-all-categories="expandAllCategories"
+        @collapse-all-categories="collapseAllCategories"
+        @toggle-category-visible="toggleCategoryVisible"
+        @toggle-category-collapsed="toggleCategoryCollapsed"
+        @toggle-item-visible="toggleItemVisible"
+        @focus-item="focusItem"
+        @open-quick-checkin="openQuickCheckinDialog"
+      />
     </section>
 
-    <el-dialog v-model="quickCheckinDialogVisible" title="新增打卡" width="520px">
-      <el-form label-width="96px">
-        <el-form-item label="事项">
-          <el-input :model-value="quickCheckinItem?.name || ''" disabled />
-        </el-form-item>
-        <el-form-item label="打卡时间">
-          <el-date-picker
-            v-model="quickCheckinForm.checkin_at"
-            type="datetime"
-            format="YYYY-MM-DD HH:mm"
-            value-format="YYYY-MM-DDTHH:mm:ss"
-            style="width: 100%;"
-          />
-        </el-form-item>
-        <el-form-item label="次数">
-          <el-input-number v-model="quickCheckinForm.count_value" :min="1" :controls="true" />
-        </el-form-item>
-        <el-form-item label="时长">
-          <el-input-number v-model="quickCheckinForm.duration_minutes" :min="1" :controls="true" />
-        </el-form-item>
-        <el-form-item label="备注">
-          <el-input
-            v-model="quickCheckinForm.note"
-            type="textarea"
-            :rows="3"
-            maxlength="1000"
-            show-word-limit
-          />
-        </el-form-item>
-      </el-form>
+    <QuickCheckinDialog
+      v-model:visible="quickCheckinDialogVisible"
+      :item="quickCheckinItem"
+      :form="quickCheckinForm"
+      :submitting="quickCheckinSubmitting"
+      @submit="handleSubmitQuickCheckin"
+    />
 
-      <template #footer>
-        <el-button @click="quickCheckinDialogVisible = false">取消</el-button>
-        <el-button type="primary" :loading="quickCheckinSubmitting" @click="handleSubmitQuickCheckin">
-          保存打卡
-        </el-button>
-      </template>
-    </el-dialog>
+    <CalendarDateSection
+      v-if="displayMode === 'date'"
+      :selected-date="selectedDate"
+      :visible-range-label="visibleRangeLabel"
+      :day-summary="daySummary"
+      :day-table-data="dayTableData"
+      :loading="dateDetailLoading"
+    />
 
-    <section v-if="displayMode === 'date'" class="content-section">
-      <div class="page-header">
-        <div>
-          <h2 class="page-title calendar-section-title">按日期查看</h2>
-          <p class="page-subtitle">当前选中日期：{{ selectedDate }}</p>
-        </div>
-        <el-tag type="info" size="large">{{ visibleRangeLabel }}</el-tag>
-      </div>
-
-      <div class="card-grid">
-        <article class="stat-card">
-          <div class="stat-label">活跃事项</div>
-          <div class="stat-value">{{ daySummary?.active_item_count ?? 0 }}</div>
-        </article>
-        <article class="stat-card">
-          <div class="stat-label">已完成事项</div>
-          <div class="stat-value">{{ daySummary?.completed_item_count ?? 0 }}</div>
-        </article>
-        <article class="stat-card">
-          <div class="stat-label">打卡次数</div>
-          <div class="stat-value">{{ daySummary?.total_checkins ?? 0 }}</div>
-        </article>
-      </div>
-
-      <el-empty
-        v-if="!dateDetailLoading && dayTableData.length === 0"
-        description="当天暂无打卡记录"
-        style="margin-top: 20px;"
-      />
-
-      <el-table v-else :data="dayTableData" stripe v-loading="dateDetailLoading" style="margin-top: 20px;">
-        <el-table-column prop="item_name" label="事项" min-width="180" />
-        <el-table-column prop="category_name" label="分类" width="120" />
-        <el-table-column prop="latestCheckinAtLabel" label="最近打卡时间" width="190" />
-        <el-table-column prop="durationLabel" label="时长(分钟)" width="120" />
-        <el-table-column prop="countLabel" label="次数" width="100" />
-        <el-table-column prop="noteLabel" label="备注" min-width="220" />
-      </el-table>
-    </section>
-
-    <section v-else class="content-section">
-      <div class="page-header">
-        <div>
-          <h2 class="page-title calendar-section-title">按事项查看</h2>
-          <p class="page-subtitle">查看某个事项在当前日历范围内的完成分布：{{ visibleRangeLabel }}</p>
-        </div>
-        <el-select
-          v-model="selectedItemId"
-          filterable
-          clearable
-          placeholder="请选择事项"
-          style="width: 280px;"
-        >
-          <el-option v-for="item in selectableItems" :key="item.id" :label="item.name" :value="item.id" />
-        </el-select>
-      </div>
-
-      <template v-if="selectedItemRange">
-        <div class="card-grid">
-          <article class="stat-card">
-            <div class="stat-label">事项名称</div>
-            <div class="stat-value stat-text">{{ selectedItemRange.item_name }}</div>
-          </article>
-          <article class="stat-card">
-            <div class="stat-label">有打卡的天数</div>
-            <div class="stat-value">{{ selectedItemRange.completed_days }}</div>
-          </article>
-          <article class="stat-card">
-            <div class="stat-label">打卡次数</div>
-            <div class="stat-value">{{ selectedItemRange.total_checkins }}</div>
-          </article>
-          <article class="stat-card">
-            <div class="stat-label">累计时长(分钟)</div>
-            <div class="stat-value">{{ selectedItemRange.total_duration_minutes }}</div>
-          </article>
-        </div>
-      </template>
-
-      <el-empty
-        v-if="!selectedItemId"
-        description="请选择一个事项查看当前范围内的完成情况"
-        style="margin-top: 20px;"
-      />
-
-      <el-empty
-        v-else-if="!itemDetailLoading && itemRangeRows.length === 0"
-        description="当前范围内暂无打卡记录"
-        style="margin-top: 20px;"
-      />
-
-      <el-table
-        v-else
-        :data="itemRangeRows"
-        stripe
-        v-loading="itemDetailLoading"
-        style="margin-top: 20px;"
-      >
-        <el-table-column prop="checkin_date" label="日期" width="140" />
-        <el-table-column prop="checkin_count" label="打卡次数" width="100" />
-        <el-table-column prop="totalCountLabel" label="累计次数值" width="120" />
-        <el-table-column prop="totalDurationLabel" label="累计时长(分钟)" width="140" />
-        <el-table-column prop="latestCheckinAtLabel" label="最近打卡时间" width="190" />
-        <el-table-column prop="notesLabel" label="备注摘要" min-width="220" />
-      </el-table>
-    </section>
+    <CalendarItemSection
+      v-else
+      :visible-range-label="visibleRangeLabel"
+      :selectable-items="selectableItems"
+      :selected-item-id="selectedItemId"
+      :selected-item-range="selectedItemRange"
+      :item-range-rows="itemRangeRows"
+      :loading="itemDetailLoading"
+      @update:selected-item-id="selectedItemId = $event"
+    />
   </section>
 </template>
 
@@ -264,6 +89,11 @@ import { fetchCategories, type CategoryItem } from '../api/categories';
 import { createCheckin } from '../api/checkins';
 import { fetchItems, type ItemSummary } from '../api/items';
 import { useAppStore } from '../stores/app';
+import CalendarDateSection from '../components/calendar/CalendarDateSection.vue';
+import CalendarItemSection from '../components/calendar/CalendarItemSection.vue';
+import CalendarSidebar from '../components/calendar/CalendarSidebar.vue';
+import QuickCheckinDialog from '../components/calendar/QuickCheckinDialog.vue';
+import type { CategoryGroup, DayTableRow, ItemRangeRow, QuickCheckinFormState } from '../components/calendar/types';
 import {
   formatLocalDate,
   formatLocalDateTime,
@@ -276,13 +106,6 @@ type DisplayMode = 'date' | 'item';
 type CalendarDateClickArg = { dateStr: string };
 type CalendarDatesSetArg = { start: Date; end: Date };
 type CalendarEventClickArg = { event: { startStr: string } };
-type CategoryGroup = {
-  key: string;
-  label: string;
-  items: ItemSummary[];
-  checked: boolean;
-  indeterminate: boolean;
-};
 
 const appStore = useAppStore();
 const calendarRef = ref<InstanceType<typeof FullCalendar> | null>(null);
@@ -307,7 +130,7 @@ const collapsedCategoryKeys = ref<string[]>([]);
 const quickCheckinDialogVisible = ref(false);
 const quickCheckinSubmitting = ref(false);
 const quickCheckinItem = ref<ItemSummary | null>(null);
-const quickCheckinForm = reactive({
+const quickCheckinForm = reactive<QuickCheckinFormState>({
   checkin_at: '',
   count_value: undefined as number | undefined,
   duration_minutes: undefined as number | undefined,
@@ -382,7 +205,7 @@ const visibleRangeLabel = computed(() => {
   return `${visibleRange.value.start} 至 ${visibleRange.value.end}`;
 });
 
-const dayTableData = computed(() =>
+const dayTableData = computed<DayTableRow[]>(() =>
   (daySummary.value?.completed_items || []).map((item) => ({
     ...item,
     latestCheckinAtLabel: formatLocalDateTime(item.latest_checkin_at),
@@ -393,10 +216,10 @@ const dayTableData = computed(() =>
   })),
 );
 
-const itemRangeRows = computed(() =>
+const itemRangeRows = computed<ItemRangeRow[]>(() =>
   (selectedItemRange.value?.rows || []).map((row) => ({
     ...row,
-    latestCheckinAtLabel: formatLocalDateTime(row.latest_checkin_at),
+    latestCheckinAtLabel: row.latest_checkin_at ? formatLocalDateTime(row.latest_checkin_at) : '-',
     totalCountLabel: row.total_count_value || '-',
     totalDurationLabel: row.total_duration_minutes || '-',
     notesLabel: row.notes.length ? row.notes.join('；') : '-',
@@ -495,10 +318,6 @@ function syncVisibleItems() {
 function syncCollapsedCategories() {
   const validKeys = new Set(categoryTree.value.map((group) => group.key));
   collapsedCategoryKeys.value = collapsedCategoryKeys.value.filter((key) => validKeys.has(key));
-}
-
-function isItemVisible(itemId: number) {
-  return visibleItemIdSet.value.has(itemId);
 }
 
 function isCategoryCollapsed(categoryKey: string) {
@@ -747,142 +566,6 @@ onMounted(async () => {
   min-width: 0;
 }
 
-.calendar-sidebar {
-  min-width: 0;
-}
-
-.sidebar-card {
-  border: 1px solid #e6edf5;
-  border-radius: 18px;
-  background: linear-gradient(180deg, #f8fbff 0%, #ffffff 100%);
-  padding: 16px;
-}
-
-.sidebar-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 16px;
-}
-
-.sidebar-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 4px;
-}
-
-.sidebar-title {
-  margin: 0;
-  font-size: 18px;
-  font-weight: 700;
-}
-
-.sidebar-subtitle {
-  margin: 4px 0 0;
-  color: #66758c;
-  font-size: 13px;
-}
-
-.category-tree {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.category-group {
-  border: 1px solid #ebf0f6;
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.88);
-  padding: 12px;
-}
-
-.category-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.category-meta {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.category-name {
-  font-weight: 600;
-  color: #18212f;
-}
-
-.category-count {
-  color: #6f8099;
-  font-size: 12px;
-}
-
-.item-list {
-  margin-top: 10px;
-  padding-left: 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  border-left: 2px solid #edf3fb;
-}
-
-.item-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.item-main {
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.item-link {
-  min-width: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  border: none;
-  background: transparent;
-  padding: 0;
-  color: #2b3950;
-  cursor: pointer;
-}
-
-.item-link:hover .item-name {
-  color: #1f8fff;
-}
-
-.item-color {
-  width: 10px;
-  height: 10px;
-  border-radius: 999px;
-  flex-shrink: 0;
-}
-
-.item-name {
-  max-width: 150px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  transition: color 0.2s ease;
-}
-
-.calendar-section-title {
-  font-size: 22px;
-}
-
-.stat-text {
-  font-size: 24px;
-}
-
 :deep(.fc .fc-toolbar.fc-header-toolbar) {
   margin-bottom: 20px;
 }
@@ -911,11 +594,6 @@ onMounted(async () => {
 
 @media (max-width: 960px) {
   .calendar-toolbar {
-    width: 100%;
-    justify-content: flex-start;
-  }
-
-  .sidebar-actions {
     width: 100%;
     justify-content: flex-start;
   }
